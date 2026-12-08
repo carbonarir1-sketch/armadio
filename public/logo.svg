@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#FFFFFF"/>
+  <g fill="none" stroke="#161513" stroke-linecap="round" stroke-linejoin="round">
+    <!-- gancio -->
+    <path d="M256 214v-22c0-8 5-13 12-16 11-5 18-15 18-27 0-17-13-30-30-30s-30 13-30 30" stroke-width="11"/>
+    <!-- spalle -->
+    <path d="M256 214 92 330c-10 7-5 22 7 22h314c12 0 17-15 7-22L256 214z" stroke-width="11"/>
+  </g>
+  <!-- accento -->
+  <circle cx="256" cy="398" r="9" fill="#9E3B26"/>
+</svg>

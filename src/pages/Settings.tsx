@@ -1,0 +1,155 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { Download, Upload } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { db } from '../db/db'
+import { exportBackup, importBackup, saveFile } from '../lib/backup'
+import { COLORS } from '../lib/constants'
+import { useSetting, type StyleId } from '../lib/settings'
+import { Chip, ColorDot, PageHeader, useToast } from '../components/ui'
+
+const STYLES: { id: StyleId; label: string; hint: string }[] = [
+  { id: 'classico', label: 'Classico', hint: 'Un tocco più elegante, colori sobri' },
+  { id: 'minimal', label: 'Minimal', hint: 'Neutri, linee pulite, niente fantasie' },
+  { id: 'casual', label: 'Casual', hint: 'Comodo e rilassato' },
+  { id: 'sportivo', label: 'Sportivo', hint: 'Il più informale possibile' },
+  { id: 'audace', label: 'Audace', hint: 'Più colore, più contrasto' },
+]
+
+export function Settings() {
+  const toast = useToast()
+  const [prefs, setPrefs] = useSetting('stylePrefs')
+  const [backupBusy, setBackupBusy] = useState('')
+  const [usage, setUsage] = useState('')
+  const votes = useLiveQuery(() => db.outfits.toArray().then((o) => ({ up: o.filter((x) => x.rating > 0).length, down: o.filter((x) => x.rating < 0).length })), [])
+
+  useEffect(() => {
+    navigator.storage?.estimate?.().then((e) => {
+      if (e.usage != null) setUsage(`${(e.usage / 1024 / 1024).toFixed(1)} MB usati sul dispositivo`)
+    })
+  }, [backupBusy])
+
+  const toggleColor = (list: 'favColors' | 'avoidColors', id: string) => {
+    const other = list === 'favColors' ? 'avoidColors' : 'favColors'
+    const on = prefs[list].includes(id)
+    setPrefs({
+      ...prefs,
+      [list]: on ? prefs[list].filter((c) => c !== id) : [...prefs[list], id],
+      [other]: prefs[other].filter((c) => c !== id), // un colore non può essere in entrambe le liste
+    })
+  }
+
+  async function resetTaste() {
+    if (!confirm('Dimenticare tutti i like e dislike? Il diario resta.')) return
+    const all = await db.outfits.toArray()
+    await db.transaction('rw', db.outfits, async () => {
+      for (const o of all) if (o.rating) await db.outfits.update(o.id, { rating: 0 })
+    })
+    toast('Gusti azzerati')
+  }
+
+  async function doExport() {
+    setBackupBusy('Preparo il backup…')
+    try {
+      const { file, count } = await exportBackup((r) => setBackupBusy(`Preparo il backup… ${Math.round(r * 100)}%`))
+      await saveFile(file)
+      toast(`Backup di ${count} capi pronto`)
+    } catch (e) {
+      toast(`Errore: ${(e as Error).message}`)
+    } finally {
+      setBackupBusy('')
+    }
+  }
+
+  async function doImport(f?: File) {
+    if (!f) return
+    if (!confirm('Importare il backup? I capi con lo stesso id verranno sovrascritti, gli altri restano.')) return
+    setBackupBusy('Importo…')
+    try {
+      const r = await importBackup(f)
+      toast(`Importati ${r.items} capi e ${r.outfits} outfit`)
+    } catch (e) {
+      toast(`Errore: ${(e as Error).message}`)
+    } finally {
+      setBackupBusy('')
+    }
+  }
+
+  return (
+    <div className="pb-40">
+      <PageHeader kicker="Preferenze" title={<em className="italic">Impostazioni</em>} />
+
+      <Section title="Il mio stile" note="Lo stylist ne tiene conto ogni giorno. Il mood che scrivi nello Stylist vale solo per quel giorno.">
+        <div className="eyebrow mb-3">Stile</div>
+        <div className="flex flex-wrap gap-2">
+          {STYLES.map((st) => (
+            <Chip key={st.id} on={prefs.style === st.id} onClick={() => setPrefs({ ...prefs, style: prefs.style === st.id ? null : st.id })}>
+              {st.label}
+            </Chip>
+          ))}
+        </div>
+        <p className="mt-2 min-h-[18px] text-[12.5px] text-muted">{STYLES.find((x) => x.id === prefs.style)?.hint ?? 'Nessuno stile: decide solo il contesto.'}</p>
+
+        <div className="eyebrow mb-3 mt-7">Colori che ami</div>
+        <ColorPick selected={prefs.favColors} onToggle={(id) => toggleColor('favColors', id)} />
+        <div className="eyebrow mb-3 mt-7">Colori da evitare</div>
+        <ColorPick selected={prefs.avoidColors} onToggle={(id) => toggleColor('avoidColors', id)} cross />
+      </Section>
+
+      <Section title="Gusti imparati" note="Ogni like e dislike nello Stylist insegna quali capi e abbinamenti preferisci. Anche gli outfit che indossi contano un po’.">
+        <div className="flex items-baseline gap-6">
+          <span className="font-serif text-[32px]">{votes?.up ?? 0}<span className="ml-1.5 text-[13px] text-muted">mi piace</span></span>
+          <span className="font-serif text-[32px]">{votes?.down ?? 0}<span className="ml-1.5 text-[13px] text-muted">non mi piace</span></span>
+        </div>
+        {(votes?.up || votes?.down) ? (
+          <button className="mt-4 text-[13px] text-muted underline underline-offset-4" onClick={resetTaste}>
+            Azzera i gusti
+          </button>
+        ) : null}
+      </Section>
+
+      <Section title="Backup" note="Un unico file con tutti i capi, le foto e il diario. Fallo ogni tanto e prima di cambiare telefono.">
+        <div className="grid gap-3">
+          <button className="btn-ink" onClick={doExport} disabled={!!backupBusy}>
+            <Download size={16} strokeWidth={1.5} /> Esporta armadio
+          </button>
+          <label className={`btn-ghost ${backupBusy ? 'pointer-events-none opacity-40' : ''}`}>
+            <Upload size={16} strokeWidth={1.5} /> Importa backup
+            <input type="file" accept="application/json,.json" className="hidden" onChange={(e) => doImport(e.target.files?.[0])} />
+          </label>
+        </div>
+        {backupBusy && <p className="mt-3 text-[13px] text-ink-2">{backupBusy}</p>}
+        {usage && <p className="mt-4 text-[12.5px] text-muted">{usage}</p>}
+      </Section>
+
+      <p className="mt-12 text-center font-serif text-[15px] italic text-muted">Atelier · v0.1</p>
+    </div>
+  )
+}
+
+function ColorPick({ selected, onToggle, cross }: { selected: string[]; onToggle: (id: string) => void; cross?: boolean }) {
+  return (
+    <div className="grid grid-cols-7 gap-y-3">
+      {COLORS.map((c) => {
+        const on = selected.includes(c.id)
+        return (
+          <button key={c.id} onClick={() => onToggle(c.id)} className="relative flex justify-center" aria-label={c.label} aria-pressed={on}>
+            <span className={`transition-opacity duration-300 ${selected.length && !on ? 'opacity-35' : ''}`}>
+              <ColorDot id={c.id} size={30} ring={on} />
+            </span>
+            {on && cross && <span className="pointer-events-none absolute top-1/2 h-[1.5px] w-9 -translate-y-1/2 rotate-45 bg-accent" />}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return (
+    <section className="mx-6 mt-10 border-t border-ink pt-4">
+      <h2 className="font-serif text-[26px]">{title}</h2>
+      {note && <p className="mt-1.5 text-[13px] leading-relaxed text-muted">{note}</p>}
+      <div className="mt-4">{children}</div>
+    </section>
+  )
+}

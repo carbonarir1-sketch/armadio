@@ -1,0 +1,139 @@
+@import '@fontsource-variable/bodoni-moda';
+@import '@fontsource-variable/bodoni-moda/wght-italic.css';
+@import '@fontsource-variable/inter-tight';
+@import 'tailwindcss';
+
+/* ————— Palette editoriale ————— */
+:root {
+  --paper: #ffffff;
+  --paper-2: #f2f0ec;
+  --card: #f7f6f3;
+  --ink: #161513;
+  --ink-2: #4a4640;
+  --muted: #8d877e;
+  --line: #e4e1db;
+  --accent: #9e3b26;
+  --accent-ink: #fbfaf7;
+  --shadow: 0 1px 0 rgba(0, 0, 0, 0.02), 0 12px 32px -18px rgba(40, 30, 20, 0.35);
+}
+@theme {
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-card: var(--card);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --font-serif: 'Bodoni Moda Variable', 'Didot', 'Bodoni 72', Georgia, serif;
+  --font-sans: 'Inter Tight Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+html,
+body,
+#root {
+  height: 100%;
+}
+html {
+  background: var(--paper);
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  color-scheme: only light;
+}
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: 'ss01', 'cv11';
+  overscroll-behavior-y: none;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.4s var(--ease-soft), color 0.4s var(--ease-soft);
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+::selection {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+}
+
+/* Classi riutilizzabili (Tailwind v4: @utility) */
+@utility eyebrow {
+  @apply text-[10.5px] font-medium uppercase tracking-[0.22em] text-muted;
+}
+@utility display {
+  @apply font-serif font-normal leading-[0.95] tracking-[-0.02em];
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 h-12 text-[13px] font-medium tracking-[0.06em] uppercase transition-all duration-300 active:scale-[0.97] disabled:opacity-40 disabled:pointer-events-none;
+}
+@utility btn-ink {
+  @apply btn bg-ink text-paper;
+}
+@utility btn-ghost {
+  @apply btn border border-line text-ink bg-transparent;
+}
+@utility btn-accent {
+  @apply btn bg-accent text-accent-ink;
+}
+@utility field {
+  @apply w-full bg-transparent border-0 border-b border-line py-3 text-[15px] outline-none transition-colors focus:border-ink placeholder:text-muted;
+}
+@utility chip {
+  @apply inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border border-line text-[13px] whitespace-nowrap transition-all duration-300 active:scale-[0.96];
+  &[data-on='true'] {
+    @apply bg-ink text-paper border-ink;
+  }
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.pt-safe {
+  padding-top: max(env(safe-area-inset-top), 12px);
+}
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 10px);
+}
+
+/* Motivo a scacchi per mostrare la trasparenza dello scontorno */
+.checker {
+  background-color: var(--card);
+  background-image:
+    linear-gradient(45deg, var(--paper-2) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--paper-2) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--paper-2) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--paper-2) 75%);
+  background-size: 18px 18px;
+  background-position: 0 0, 0 9px, 9px -9px, -9px 0;
+}
+
+/* Ombra morbida sotto i capi scontornati */
+.lift {
+  filter: drop-shadow(0 10px 14px rgba(30, 20, 10, 0.18)) drop-shadow(0 2px 3px rgba(30, 20, 10, 0.12));
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.shimmer {
+  background: linear-gradient(90deg, var(--paper-2) 0%, var(--card) 50%, var(--paper-2) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
