@@ -61,7 +61,7 @@ export function Wardrobe({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: st
         kicker={items ? `N° ${String(items.length).padStart(2, '0')} capi${dirty ? ` · ${dirty} da lavare` : ''}` : '—'}
         title={
           <>
-            L’<em className="italic">armadio</em>
+            L’armadio
           </>
         }
       />
@@ -163,7 +163,7 @@ export function Wardrobe({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: st
         </motion.div>
       )}
       {items && items.length > 0 && filtered.length === 0 && (
-        <p className="mt-16 text-center font-serif text-xl italic text-muted">Nessun capo con questi filtri.</p>
+        <p className="mt-16 text-center text-[15px] text-muted">Nessun capo con questi filtri.</p>
       )}
 
       {/* Pulsante aggiungi: in basso a destra, raggiungibile col pollice */}
@@ -190,7 +190,7 @@ function DraftStrip({ drafts, onOpen }: { drafts: Item[]; onOpen: (id: string) =
   return (
     <section className="panel mx-4 mt-6 py-5">
       <div className="flex items-baseline justify-between px-5">
-        <h2 className="font-serif text-[24px]">
+        <h2 className="text-[18px] font-semibold tracking-[-0.02em]">
           Da controllare <span className="text-muted">{drafts.length}</span>
         </h2>
         {auto.length > 0 && !batch.running && (
@@ -302,7 +302,7 @@ function ItemCard({ item, index, onClick, onClean }: { item: Item; index: number
 function EmptyState({ onAdd }: { onAdd: () => void }) {
   return (
     <div className="px-6 pt-16 text-center">
-      <div className="display text-[34px] italic">Pagina bianca.</div>
+      <div className="display text-[28px]">Il tuo armadio è vuoto</div>
       <p className="mx-auto mt-4 max-w-[260px] text-[14px] leading-relaxed text-ink-2">
         Fotografa il primo capo: lo scontorno, ne leggo il colore e lo archivio qui, come in un catalogo.
       </p>

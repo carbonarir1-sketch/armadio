@@ -236,7 +236,7 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
         }
         title={
           <>
-            Cosa <em className="italic">indosso</em> oggi?
+            Cosa indosso oggi?
           </>
         }
       />
@@ -246,8 +246,8 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
         <div className="flex items-center gap-3">
           {weather ? (
             <div className="flex shrink-0 items-baseline gap-1.5">
-              <span className="display text-[30px]">{weather.tMax}°</span>
-              <span className="font-serif text-[18px] text-muted">{weather.tMin}°</span>
+              <span className="display text-[26px]">{weather.tMax}°</span>
+              <span className="text-[16px] font-medium text-muted">{weather.tMin}°</span>
             </div>
           ) : wState === 'error' ? null : (
             <div className="shimmer h-7 w-16 shrink-0 rounded-lg" />
@@ -385,7 +385,7 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
                 <IconBtn on={rating > 0} onClick={() => rate(1)} label="Mi piace"><ThumbsUp size={18} strokeWidth={1.4} /></IconBtn>
               </div>
             </div>
-            <p className="mt-3 font-serif text-[23px] italic leading-snug">“{result.reason}”</p>
+            <p className="mt-3 text-[16.5px] leading-relaxed text-ink-2">“{result.reason}”</p>
             {result.missing.length > 0 && (
               <p className="mt-3 text-[13px] text-muted">
                 Manca qualcosa di pulito per: {result.missing.map((s) => SLOT_LABEL[s].toLowerCase()).join(', ')}.
@@ -413,7 +413,7 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
       )}
 
       {!result && !busy && items && clean.length === 0 && (
-        <p className="mx-6 mt-10 font-serif text-[21px] italic text-muted">
+        <p className="mx-6 mt-10 text-[16px] text-muted">
           {items.length ? 'Tutto in lavatrice? Segna qualche capo come pulito.' : 'Aggiungi qualche capo nell’armadio e torno a vestirti.'}
         </p>
       )}
@@ -492,7 +492,7 @@ function Laundry({ items, done, onWash }: { items: Item[]; done: boolean; onWash
         <span className="eyebrow">A fine giornata</span>
       </div>
       {done ? (
-        <p className="mt-3 font-serif text-[17px] italic text-ink-2">In lavatrice. Te li ripropongo quando li segni puliti.</p>
+        <p className="mt-3 text-[14.5px] text-ink-2">In lavatrice. Te li ripropongo quando li segni puliti.</p>
       ) : (
         <>
           <p className="mt-2 text-[13px] text-ink-2">Cosa va in lavatrice?</p>
@@ -546,7 +546,7 @@ function AnchorPicker({ items, onClose, onPick }: { items: Item[]; onClose: () =
             </button>
           ))}
         </div>
-        {!list.length && <p className="mt-10 text-center font-serif text-lg italic text-muted">Nessun capo qui.</p>}
+        {!list.length && <p className="mt-10 text-center text-[15px] text-muted">Nessun capo qui.</p>}
       </div>
     </div>
   )

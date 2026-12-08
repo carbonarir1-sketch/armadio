@@ -47,14 +47,14 @@ export function Diary() {
         kicker={outfits ? `${outfits.length} ${outfits.length === 1 ? 'look indossato' : 'look indossati'}` : '—'}
         title={
           <>
-            Il <em className="italic">diario</em>
+            Il diario
           </>
         }
       />
 
       {outfits && outfits.length === 0 && (
         <div className="px-6 pt-14 text-center">
-          <div className="display text-[30px] italic">Ancora nessun look.</div>
+          <div className="display text-[26px]">Ancora nessun look</div>
           <p className="mx-auto mt-4 max-w-[270px] text-[14px] leading-relaxed text-ink-2">
             Quando nello Stylist premi «Lo metto oggi», l’outfit finisce qui, giorno per giorno.
           </p>
@@ -64,7 +64,7 @@ export function Diary() {
       {months.map(([month, list]) => (
         <section key={month} className="mt-8">
           <div className="flex items-baseline justify-between px-6">
-            <h2 className="font-serif text-[28px] capitalize">
+            <h2 className="text-[20px] font-semibold tracking-[-0.02em] capitalize">
               {new Date(month + '-15').toLocaleDateString('it-IT', { month: 'long', year: 'numeric' })}
             </h2>
             <span className="eyebrow">{list.length} look</span>
@@ -183,7 +183,7 @@ function Detail({ entry, items, onClose }: { entry: OutfitEntry; items: Map<stri
               <RateBtn on={entry.rating > 0} onClick={() => rate(1)} label="Mi piace"><ThumbsUp size={17} strokeWidth={1.4} /></RateBtn>
             </div>
           </div>
-          {entry.reason && <p className="mt-3 font-serif text-[22px] italic leading-snug">“{entry.reason}”</p>}
+          {entry.reason && <p className="mt-3 text-[16.5px] leading-relaxed text-ink-2">“{entry.reason}”</p>}
 
           <ol className="mt-6 space-y-2">
             {picks.map((p) => {

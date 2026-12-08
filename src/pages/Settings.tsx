@@ -76,7 +76,7 @@ export function Settings() {
 
   return (
     <div style={{ paddingBottom: 'calc(var(--nav-space) + 40px)' }}>
-      <PageHeader kicker="Preferenze e backup" compact="Profilo" title={<>Il tuo <em className="italic">profilo</em></>} />
+      <PageHeader kicker="Preferenze e backup" compact="Profilo" title="Il tuo profilo" />
 
       <Section title="Il mio stile" note="Lo stylist ne tiene conto ogni giorno. Il mood che scegli nello Stylist vale solo per quel giorno.">
         <div className="eyebrow mb-3">Stile</div>
@@ -97,8 +97,8 @@ export function Settings() {
 
       <Section title="Gusti imparati" note="Ogni like e dislike nello Stylist insegna quali capi e abbinamenti preferisci. Anche gli outfit che indossi contano un po’.">
         <div className="flex items-baseline gap-6">
-          <span className="font-serif text-[32px]">{votes?.up ?? 0}<span className="ml-1.5 text-[13px] text-muted">mi piace</span></span>
-          <span className="font-serif text-[32px]">{votes?.down ?? 0}<span className="ml-1.5 text-[13px] text-muted">non mi piace</span></span>
+          <span className="text-[28px] font-semibold tracking-[-0.03em]">{votes?.up ?? 0}<span className="ml-1.5 text-[13px] text-muted">mi piace</span></span>
+          <span className="text-[28px] font-semibold tracking-[-0.03em]">{votes?.down ?? 0}<span className="ml-1.5 text-[13px] text-muted">non mi piace</span></span>
         </div>
         {(votes?.up || votes?.down) ? (
           <button className="mt-4 text-[13px] text-muted underline underline-offset-4" onClick={resetTaste}>
@@ -121,7 +121,7 @@ export function Settings() {
         {usage && <p className="mt-4 text-[12.5px] text-muted">{usage}</p>}
       </Section>
 
-      <p className="mt-12 text-center font-serif text-[15px] italic text-muted">Atelier · v0.1</p>
+      <p className="mt-12 text-center text-[13px] text-muted">Atelier · v0.1</p>
     </div>
   )
 }
@@ -147,7 +147,7 @@ function ColorPick({ selected, onToggle, cross }: { selected: string[]; onToggle
 function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
     <section className="panel mx-4 mt-5 p-5">
-      <h2 className="font-serif text-[28px] leading-tight">{title}</h2>
+      <h2 className="text-[20px] font-semibold tracking-[-0.02em]">{title}</h2>
       {note && <p className="mt-1.5 text-[13px] leading-relaxed text-muted">{note}</p>}
       <div className="mt-4">{children}</div>
     </section>

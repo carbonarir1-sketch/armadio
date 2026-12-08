@@ -12,8 +12,7 @@
     "embeddings": "node scripts/build-garment-embeddings.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/inter-tight": "^5.3.1",
-    "@fontsource/instrument-serif": "^5.3.1",
+    "@fontsource-variable/geist": "^5.3.1",
     "@huggingface/transformers": "^4.3.2",
     "@imgly/background-removal": "^1.7.0",
     "dexie": "^4.4.7",

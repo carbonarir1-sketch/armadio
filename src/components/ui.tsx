@@ -172,7 +172,7 @@ export function PageHeader({ kicker, title, compact, right }: { kicker: ReactNod
           <span className="eyebrow">{kicker}</span>
           {right}
         </div>
-        <motion.h1 style={{ opacity: bigOpacity, y: bigY }} className="display mt-2 origin-left text-[46px]">
+        <motion.h1 style={{ opacity: bigOpacity, y: bigY }} className="display mt-1.5 origin-left text-[36px]">
           {title}
         </motion.h1>
       </header>

@@ -255,8 +255,8 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
           {phase === 'pick' && (
             <Fade key="pick">
               <div className="px-6 pt-6">
-                <h2 className="display text-[44px]">
-                  Mostrami <em className="italic">il capo.</em>
+                <h2 className="display text-[34px]">
+                  Mostrami il capo
                 </h2>
                 <p className="mt-4 max-w-[300px] text-[14px] leading-relaxed text-ink-2">
                   Appoggialo su una superficie piana e ben illuminata. Lo sfondo lo tolgo io, direttamente sul telefono.
@@ -316,8 +316,8 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
             <Fade key="review">
               <div className="px-6 pt-2">
                 <span className="eyebrow">Prima / dopo</span>
-                <h2 className="display mt-2 text-[36px]">
-                  Ecco lo <em className="italic">scontorno.</em>
+                <h2 className="display mt-2 text-[30px]">
+                  Ecco lo scontorno
                 </h2>
               </div>
               <div className="mt-5 px-6">
@@ -393,7 +393,7 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
                       <button
                         key={t.id}
                         onClick={() => chooseType(t.id)}
-                        className={`py-1.5 font-serif text-[18px] transition-colors duration-300 ${draft.type === t.id ? 'text-ink underline decoration-accent decoration-2 underline-offset-[6px]' : 'text-muted'}`}
+                        className={`py-1.5 text-[15.5px] font-medium transition-colors duration-300 ${draft.type === t.id ? 'text-ink underline decoration-accent decoration-2 underline-offset-[6px]' : 'text-muted'}`}
                       >
                         {t.label}
                       </button>
@@ -423,7 +423,7 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
                 {/* Stagione e materiale: li compila il tipo di capo, si aprono solo per correggerli */}
                 <Field label="Stagione e materiale">
                   <button onClick={() => setDetailsOpen((v) => !v)} className="flex w-full items-center justify-between gap-3 rounded-2xl bg-paper-2 px-4 py-3.5 text-left">
-                    <span className="font-serif text-[18px]">
+                    <span className="text-[15px] font-medium">
                       {draft.seasons.length ? draft.seasons.map((x) => SEASONS.find((z) => z.id === x)?.label).join(', ') : 'Tutte le stagioni'}
                       <span className="text-muted"> · {draft.material || 'materiale ?'}</span>
                     </span>
@@ -455,7 +455,7 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
                 </Field>
 
                 <Field label="Nome (facoltativo)">
-                  <input className="field font-serif !text-[20px]" placeholder={autoPlaceholder} value={draft.name} onChange={(e) => set('name', e.target.value)} />
+                  <input className="field !text-[16px]" placeholder={autoPlaceholder} value={draft.name} onChange={(e) => set('name', e.target.value)} />
                 </Field>
 
                 {existing && !existing.draft && onStyle && (
@@ -523,7 +523,7 @@ function PickButton({ icon, label, hint, capture, multiple, onFiles }: { icon: R
   return (
     <label className="panel flex h-20 cursor-pointer items-center justify-between px-5 transition-transform active:scale-[0.98]">
       <span>
-        <span className="block font-serif text-[26px] leading-tight">{label}</span>
+        <span className="block text-[18px] font-semibold tracking-[-0.02em]">{label}</span>
         {hint && <span className="block text-[12px] text-muted">{hint}</span>}
       </span>
       {icon}
