@@ -49,6 +49,8 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
   // Riconoscimento del tipo (sul telefono) e i 3 tipi più probabili
   const [recState, setRecState] = useState<'off' | 'working' | 'done'>('off')
   const [suggest, setSuggest] = useState<string[]>([])
+  const [secondOpen, setSecondOpen] = useState(false)
+  const [detailsOpen, setDetailsOpen] = useState(false)
 
   useEffect(() => {
     if (!itemId) return
@@ -174,7 +176,7 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
         thumb,
         cutout: useCut && !!cut,
         original: keepOriginal && photo && image !== photo ? photo : undefined,
-        name: draft.name.trim(),
+        name: draft.name.trim() || (typeById(draft.type) ? autoName(typeById(draft.type)!, draft.colorPrimary) : ''),
         type: draft.type,
         category: draft.category,
         colorPrimary: draft.colorPrimary,
@@ -227,6 +229,9 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
   const needsType = !!existing?.draft && !draft.type
 
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setDraft((d) => ({ ...d, [k]: v }))
+  // Se il nome resta vuoto lo compongo io da tipo e colore
+  const curType = typeById(draft.type)
+  const autoPlaceholder = curType ? autoName(curType, draft.colorPrimary) : 'Es. Camicia oxford'
   const shown = useCut && cut ? cut : photo
 
   return (
@@ -365,10 +370,6 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
               </div>
 
               <div className="mt-8 space-y-9 px-6 pb-40">
-                <Field label="Nome (facoltativo)">
-                  <input className="field font-serif !text-[22px]" placeholder="Es. Camicia oxford" value={draft.name} onChange={(e) => set('name', e.target.value)} />
-                </Field>
-
                 <Field label={needsType ? 'Tipo di capo — sceglilo per confermare' : 'Tipo di capo'}>
                   {suggest.length > 0 && (
                     <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -400,50 +401,61 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
                   </div>
                 </Field>
 
+                <Field label="Colore">
+                  <ColorGrid value={draft.colorPrimary} onChange={(v) => set('colorPrimary', v!)} />
+                  {/* Il secondo colore serve solo per righe, quadri e fantasie */}
+                  {secondOpen || draft.colorSecondary ? (
+                    <div className="mt-5">
+                      <div className="mb-3 text-[12.5px] text-muted">Secondo colore (righe, quadri, dettagli)</div>
+                      <ColorGrid value={draft.colorSecondary} onChange={(v) => set('colorSecondary', v)} allowNone />
+                    </div>
+                  ) : (
+                    <button onClick={() => setSecondOpen(true)} className="mt-4 text-[13px] text-ink-2 underline underline-offset-4">
+                      + Ha un secondo colore? (righe, quadri…)
+                    </button>
+                  )}
+                </Field>
+
                 <Field label="Stato">
                   <Segmented value={draft.status} options={STATUSES.map((s) => ({ id: s.id, label: s.label }))} onChange={(v) => set('status', v)} />
                 </Field>
 
-                <Field label="Colore principale">
-                  <ColorGrid value={draft.colorPrimary} onChange={(v) => set('colorPrimary', v!)} />
+                {/* Stagione e materiale: li compila il tipo di capo, si aprono solo per correggerli */}
+                <Field label="Stagione e materiale">
+                  <button onClick={() => setDetailsOpen((v) => !v)} className="flex w-full items-center justify-between gap-3 border-b border-line pb-3 text-left">
+                    <span className="font-serif text-[18px]">
+                      {draft.seasons.length ? draft.seasons.map((x) => SEASONS.find((z) => z.id === x)?.label).join(', ') : 'Tutte le stagioni'}
+                      <span className="text-muted"> · {draft.material || 'materiale ?'}</span>
+                    </span>
+                    <span className="shrink-0 text-[12px] uppercase tracking-[0.14em] text-muted">{detailsOpen ? 'Chiudi' : 'Modifica'}</span>
+                  </button>
+                  <AnimatePresence initial={false}>
+                    {detailsOpen && (
+                      <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.4, ease }} className="overflow-hidden">
+                        <div className="flex flex-wrap gap-2 pt-4">
+                          <Chip on={draft.seasons.length === 0} onClick={() => set('seasons', [])}>Tutte</Chip>
+                          {SEASONS.map((x) => (
+                            <Chip
+                              key={x.id}
+                              on={draft.seasons.includes(x.id)}
+                              onClick={() => set('seasons', draft.seasons.includes(x.id) ? draft.seasons.filter((y) => y !== x.id) : [...draft.seasons, x.id])}
+                            >
+                              {x.label}
+                            </Chip>
+                          ))}
+                        </div>
+                        <div className="flex flex-wrap gap-2 pt-5">
+                          {MATERIALS.map((m) => (
+                            <Chip key={m} on={draft.material === m} onClick={() => set('material', draft.material === m ? '' : m)}>{m}</Chip>
+                          ))}
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </Field>
 
-                <Field label="Colore secondario">
-                  <ColorGrid value={draft.colorSecondary} onChange={(v) => set('colorSecondary', v)} allowNone />
-                </Field>
-
-                <Field label="Stagione">
-                  <div className="flex flex-wrap gap-2">
-                    <Chip on={draft.seasons.length === 0} onClick={() => set('seasons', [])}>Tutte</Chip>
-                    {SEASONS.map((s) => (
-                      <Chip
-                        key={s.id}
-                        on={draft.seasons.includes(s.id)}
-                        onClick={() => set('seasons', draft.seasons.includes(s.id) ? draft.seasons.filter((x) => x !== s.id) : [...draft.seasons, s.id])}
-                      >
-                        {s.label}
-                      </Chip>
-                    ))}
-                  </div>
-                </Field>
-
-                <Field label="Materiale">
-                  <div className="flex flex-wrap gap-2">
-                    {MATERIALS.map((m) => (
-                      <Chip key={m} on={draft.material === m} onClick={() => set('material', draft.material === m ? '' : m)}>{m}</Chip>
-                    ))}
-                  </div>
-                </Field>
-
-                <Field label="Prezzo (facoltativo)">
-                  <div className="flex items-baseline gap-2">
-                    <span className="font-serif text-[22px] text-muted">€</span>
-                    <input className="field font-serif !text-[22px]" inputMode="decimal" placeholder="0" value={draft.price} onChange={(e) => set('price', e.target.value)} />
-                  </div>
-                </Field>
-
-                <Field label="Note">
-                  <textarea className="field min-h-[88px] resize-none" placeholder="Vestibilità, dove l’hai preso, con cosa sta bene…" value={draft.notes} onChange={(e) => set('notes', e.target.value)} />
+                <Field label="Nome (facoltativo)">
+                  <input className="field font-serif !text-[20px]" placeholder={autoPlaceholder} value={draft.name} onChange={(e) => set('name', e.target.value)} />
                 </Field>
 
                 {existing && !existing.draft && onStyle && (
