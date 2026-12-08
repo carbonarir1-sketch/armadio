@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { Category, Occasion, Season, Status } from '../lib/constants'
+import type { Category, Season, Status } from '../lib/constants'
 
 export interface Item {
   id: string
@@ -51,7 +51,8 @@ export interface OutfitEntry {
   date: string // YYYY-MM-DD
   createdAt: number
   itemIds: string[]
-  occasion: Occasion
+  /** Tipo di look (casual, smart, elegante, sportivo); i vecchi outfit hanno l'occasione */
+  occasion: string
   mood: string
   weather?: WeatherSnapshot
   engine: 'regole' | 'ai' // 'ai' solo nei vecchi outfit

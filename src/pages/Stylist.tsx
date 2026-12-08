@@ -3,7 +3,7 @@ import { Check, CloudRain, LocateFixed, MapPin, RefreshCw, Sparkles, ThumbsDown,
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import { db, todayISO, uid, type Item, type OutfitEntry, type WeatherSnapshot } from '../db/db'
-import { OCCASIONS, categoryLabel, colorById, type Occasion } from '../lib/constants'
+import { LOOKS, categoryLabel, colorById, lookById, type Look } from '../lib/constants'
 import { SLOT_LABEL, generateRules, swapRules, type OutfitResult, type Slot } from '../lib/outfit'
 import { useSetting } from '../lib/settings'
 import { cachedWeather, fetchWeather, getPosition, isRainy, isWindy, searchCity, weatherLabel, type Place } from '../lib/weather'
@@ -11,6 +11,28 @@ import { Collage } from '../components/Collage'
 import { BlobImg, Chip, ease, useToast } from '../components/ui'
 
 type WState = 'idle' | 'loading' | 'ok' | 'error'
+
+// Ultime proposte (anche dopo aver chiuso l'app): servono a non ripetersi a ogni "Rigenera"
+const RECENT_KEY = 'atelier.recentLooks'
+function readRecent(): string[][] {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]') as { t: number; ids: string[] }[]
+    return list.filter((x) => Date.now() - x.t < 36 * 3600_000).map((x) => x.ids)
+  } catch {
+    return []
+  }
+}
+function pushRecent(ids: string[]) {
+  const now = Date.now()
+  let list: { t: number; ids: string[] }[] = []
+  try {
+    list = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]')
+  } catch {
+    /* lista vuota */
+  }
+  list = [{ t: now, ids }, ...list.filter((x) => now - x.t < 36 * 3600_000)].slice(0, 10)
+  localStorage.setItem(RECENT_KEY, JSON.stringify(list))
+}
 
 export function Stylist() {
   const toast = useToast()
@@ -23,7 +45,11 @@ export function Stylist() {
   const [wState, setWState] = useState<WState>('idle')
   const [wError, setWError] = useState('')
   const [cityOpen, setCityOpen] = useState(false)
-  const [occasion, setOccasion] = useState<Occasion>('lavoro')
+  const [occasion, setOccasionState] = useState<Look>(() => lookById(localStorage.getItem('atelier.look') ?? 'casual').id)
+  const setOccasion = (l: Look) => {
+    setOccasionState(l)
+    localStorage.setItem('atelier.look', l)
+  }
   const [mood, setMood] = useState('')
   const [result, setResult] = useState<OutfitResult | null>(null)
   const [busy, setBusy] = useState(false)
@@ -69,7 +95,9 @@ export function Stylist() {
     setSeen({})
     try {
       await new Promise((r) => setTimeout(r, 350)) // piccola pausa: la transizione respira
-      newOutfit(generateRules(input, today))
+      const r = generateRules({ ...input, recent: readRecent() }, today)
+      pushRecent(r.picks.map((p) => p.itemId))
+      newOutfit(r)
     } finally {
       setBusy(false)
     }
@@ -80,7 +108,7 @@ export function Stylist() {
     const cur = result.picks.find((p) => p.slot === slot)?.itemId
     const ex = new Set(seen[slot] ?? [])
     if (cur) ex.add(cur)
-    const picks = swapRules(input, result.picks, slot, ex, today)
+    const picks = swapRules({ ...input, recent: readRecent() }, result.picks, slot, ex, today)
     setSeen((s) => ({ ...s, [slot]: ex }))
     newOutfit({ ...result, picks, reason: result.reason })
   }
@@ -201,11 +229,11 @@ export function Stylist() {
         </AnimatePresence>
       </section>
 
-      {/* Tipo di giornata */}
+      {/* Tipo di look */}
       <section className="mt-7">
-        <div className="eyebrow px-6">La giornata</div>
+        <div className="eyebrow px-6">Che look?</div>
         <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto px-6">
-          {OCCASIONS.map((o) => (
+          {LOOKS.map((o) => (
             <Chip key={o.id} on={occasion === o.id} onClick={() => setOccasion(o.id)}>{o.label}</Chip>
           ))}
         </div>

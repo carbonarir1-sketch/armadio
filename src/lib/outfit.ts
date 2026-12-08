@@ -1,5 +1,5 @@
 import type { Item, OutfitEntry, WeatherSnapshot } from '../db/db'
-import { categoryLabel, colorById, occasionById, type Category, type Occasion, type Season } from './constants'
+import { categoryLabel, colorById, lookById, type Category, type Look, type Season } from './constants'
 import { hasTag, resolveType } from './garments'
 import type { StylePrefs } from './settings'
 import { isRainy, isWindy } from './weather'
@@ -39,12 +39,15 @@ export interface OutfitResult {
 export interface StylistInput {
   items: Item[] // solo capi puliti
   weather: WeatherSnapshot | null
-  occasion: Occasion
+  /** Tipo di look: casual, smart, elegante, sportivo */
+  occasion: Look
   mood: string
   /** Outfit passati: valutati (like/dislike) e indossati */
   history?: OutfitEntry[]
   /** Il mio stile (Impostazioni) */
   prefs?: StylePrefs
+  /** Outfit proposti di recente (il più recente per primo): per non ripetersi a ogni "Rigenera" */
+  recent?: string[][]
 }
 
 // ————— Gusti imparati dallo storico —————
@@ -85,8 +88,11 @@ interface Ctx {
   rain: boolean
   wind: boolean
   seasons: Season[]
-  formality: readonly [number, number]
-  occasion: Occasion
+  /** Dove puntare dentro l'armadio: 0 = capi più rilassati, 1 = più curati */
+  level: number
+  /** Formalità minima e massima disponibili per ogni slot */
+  range: Map<Slot, [number, number]>
+  look: Look
   moodColor: number // >0 vuole colore, <0 vuole sobrietà
   moodComfort: boolean
   moodDressy: boolean
@@ -95,8 +101,10 @@ interface Ctx {
   /** Escursione termica forte: vestirsi a strati */
   layered: boolean
   tMax: number
-  formShift: number // spostamento di eleganza dato dal tuo stile
   prefs: StylePrefs
+  /** Quante volte ogni capo è comparso nelle ultime proposte (pesato per recenza) */
+  recentUse: Map<string, number>
+  recent: Set<string>[]
   taste: Taste
   avgWear: number
 }
@@ -117,7 +125,7 @@ const STYLE_EFFECT: Record<string, { form: number; color: number }> = {
   audace: { form: 0, color: 1 },
 }
 
-function buildCtx({ weather, occasion, mood, history, prefs, items }: StylistInput, today: string): Ctx {
+function buildCtx({ weather, occasion, mood, history, prefs, items, recent = [] }: StylistInput, today: string): Ctx {
   const w = weather ?? { tMin: 14, tMax: 20, precipProb: 0, precipSum: 0, wind: 0, code: 0 }
   const rain = isRainy(w)
   const wind = isWindy(w)
@@ -129,21 +137,34 @@ function buildCtx({ weather, occasion, mood, history, prefs, items }: StylistInp
   // Il mood del giorno vince sullo stile di base
   const moodColor = has('color', 'allegr', 'vivac', 'osare', 'audac', 'estiv', 'pop') ? 1 : has('minimal', 'sobri', 'scur', 'total black', 'nero', 'neutr', 'discret', 'pulit') ? -1 : eff.color
   const needs = new Set<Slot>(['top', 'sotto', 'scarpe'])
-  const gym = occasion === 'palestra'
+  const look = lookById(occasion).id
   // Strati in base al clima: col mite basta uno strato, col freddo due
-  if (gym ? w.tMax < 10 : feel < 16 || w.tMin < 9) needs.add('maglia')
-  if (rain || (wind && w.tMax < 20) || feel < 13 || w.tMin < 6 || occasion === 'montagna' || (occasion === 'serata' && w.tMin < 12)) needs.add('capospalla')
+  if (feel < 16 || w.tMin < 9) needs.add('maglia')
+  if (rain || (wind && w.tMax < 20) || feel < 13 || w.tMin < 6 || (look === 'elegante' && w.tMin < 12)) needs.add('capospalla')
   needs.add('accessorio') // facoltativo: viene aggiunto solo se c'è qualcosa di adatto
+  const moodComfort = has('comod', 'comfy', 'rilass', 'pigr', 'morbid')
+  const moodDressy = has('elegan', 'chic', 'raffinat', 'importante', 'colpo')
+  // Livello di eleganza relativo al TUO armadio: look + stile personale + mood
+  const level = clamp(lookById(look).level + eff.form * 0.15 + (moodComfort ? -0.2 : 0) + (moodDressy ? 0.2 : 0), 0, 1)
+  const range = new Map<Slot, [number, number]>()
+  for (const it of items) {
+    const sl = slotOf(it.category)
+    const r = range.get(sl)
+    range.set(sl, r ? [Math.min(r[0], it.formality), Math.max(r[1], it.formality)] : [it.formality, it.formality])
+  }
+  // Anti-ripetizione a breve termine: le proposte più recenti pesano di più
+  const recentUse = new Map<string, number>()
+  recent.slice(0, 8).forEach((ids, i) => ids.forEach((id) => recentUse.set(id, (recentUse.get(id) ?? 0) + Math.pow(0.75, i))))
   return {
-    feel, rain, wind, seasons: seasonsFor(feel), formality: occasionById(occasion).formality, occasion,
-    moodColor, moodComfort: has('comod', 'comfy', 'rilass', 'pigr', 'morbid'),
-    moodDressy: has('elegan', 'chic', 'raffinat', 'importante', 'colpo'),
+    feel, rain, wind, seasons: seasonsFor(feel), level, range, look,
+    moodColor, moodComfort, moodDressy,
     moodTonal: has('tono su tono', 'monocrom', 'total'),
     needs,
     layered: w.tMax - w.tMin >= 9 && (needs.has('maglia') || needs.has('capospalla')),
     tMax: w.tMax,
-    formShift: eff.form,
     prefs: p,
+    recentUse,
+    recent: recent.slice(0, 4).map((ids) => new Set(ids)),
     taste: learnTaste(history, today),
     avgWear: items.length ? items.reduce((a, b) => a + b.wearCount, 0) / items.length : 0,
   }
@@ -199,8 +220,10 @@ const core = (list: Item[]) => list.filter((i) => i.category !== 'accessori')
 function pairScore(it: Item, slot: Slot, chosen: Item[], ctx: Ctx): number {
   let s = 0
   const cs = core(chosen)
+  // La maglia sotto felpe e maglioni si vede appena: conta poco per la coerenza di stile
+  const underLayer = slot === 'top' && chosen.some((c) => c.category === 'maglia')
   // Coerenza di stile: niente tuta con il cappotto elegante
-  if (cs.length && slot !== 'accessorio') {
+  if (cs.length && slot !== 'accessorio' && !underLayer) {
     const mean = cs.reduce((a, b) => a + b.formality, 0) / cs.length
     s -= Math.max(0, Math.abs(it.formality - mean) - 1) * 2.5
   }
@@ -208,8 +231,8 @@ function pairScore(it: Item, slot: Slot, chosen: Item[], ctx: Ctx): number {
   const knit = chosen.find((c) => c.category === 'maglia')
   const top = chosen.find((c) => c.category === 'top')
   const shoes = chosen.find((c) => c.category === 'scarpe')
-  // Sovrapposizioni: il dolcevita non va sopra camicie o polo
-  if (slot === 'top' && knit && isTurtleneck(knit)) s -= 8
+  // Sovrapposizioni: il dolcevita non va sopra camicie o polo (sotto va una t-shirt)
+  if (slot === 'top' && knit && isTurtleneck(knit) && isCollared(it)) s -= 15
   if (slot === 'maglia' && isTurtleneck(it) && top && isCollared(top)) s -= 8
   // Denim su denim
   if (it.colorPrimary === 'denim' && chosen.some((c) => c.colorPrimary === 'denim')) s -= 4
@@ -232,17 +255,12 @@ function pairScore(it: Item, slot: Slot, chosen: Item[], ctx: Ctx): number {
   }
   // Capi leggeri (canotte, sandali) solo quando fa caldo
   if (hasTag(it, 'leggero') && ctx.feel < 19) s -= 6
-  // Montagna: scarpe da sentiero e capispalla tecnici/imbottiti
-  if (ctx.occasion === 'montagna') {
-    if (slot === 'scarpe') s += hasTag(it, 'sentiero') ? 3 : -3
-    if (slot === 'capospalla' && /tecnico|piumino/i.test(it.material)) s += 2
-  }
-  // Abbigliamento sportivo: sì in palestra, no nei contesti curati
-  if (ctx.occasion === 'palestra') {
-    if (slot === 'scarpe' && !isSport(it) && !it.material.toLowerCase().includes('tecnico')) s -= 6
-    else if (slot !== 'accessorio' && !isSport(it) && it.formality > 1) s -= 2
-  } else if (['lavoro', 'serata', 'appuntamento'].includes(ctx.occasion) && isSport(it) && slot !== 'capospalla') {
-    s -= 5
+  // Capi tecnici da sport: benvenuti nel look sportivo, stonano in quelli curati
+  if (slot !== 'accessorio' && slot !== 'capospalla' && isSport(it)) {
+    if (ctx.look === 'sportivo') s += 2
+    else if (ctx.look === 'elegante') s -= 6
+    else if (ctx.look === 'smart') s -= 4
+    else s -= 1.5
   }
   return s
 }
@@ -255,13 +273,12 @@ const RAIN_BAD = ['camoscio', 'tela', 'seta']
 function itemScore(it: Item, slot: Slot, chosen: Item[], ctx: Ctx, today: string): number {
   let s = 0
   const mat = it.material.toLowerCase()
-  // Formalità
-  const [lo, hi] = ctx.formality
-  const target = clamp((ctx.moodComfort ? lo : ctx.moodDressy ? hi : (lo + hi) / 2) + ctx.formShift, lo, hi)
-  if (it.formality < lo) s -= (lo - it.formality) * 2.5
-  if (it.formality > hi) s -= (it.formality - hi) * 2.5
-  s -= Math.abs(it.formality - target) * 0.6
-  if (ctx.occasion === 'palestra' && mat.includes('tecnico')) s += 3
+  // Eleganza RELATIVA al tuo armadio: "Elegante" sceglie i capi più curati che hai,
+  // "Casual" quelli più rilassati. Mai esclusioni secche: un look si trova sempre.
+  const [lo, hi] = ctx.range.get(slot) ?? [it.formality, it.formality]
+  const target = lo + ctx.level * (hi - lo)
+  const underLayer = slot === 'top' && chosen.some((c) => c.category === 'maglia')
+  s -= Math.abs(it.formality - target) * (underLayer ? 0.4 : 1.3)
   // Stagione
   if (it.seasons.length) s += it.seasons.some((x) => ctx.seasons.includes(x)) ? 2 : -4
   // Materiali vs temperatura e pioggia
@@ -272,9 +289,8 @@ function itemScore(it: Item, slot: Slot, chosen: Item[], ctx: Ctx, today: string
   if (slot === 'capospalla' && ctx.feel < 6 && mat.includes('piumino')) s += 2
   // Shorts solo se fa caldo e il contesto lo permette
   if (it.category === 'shorts') {
-    const casual = ['palestra', 'relax', 'montagna'].includes(ctx.occasion)
     if (ctx.feel < 21) s -= 12
-    else s += casual ? 1.5 : -6
+    else s += { casual: 1.5, sportivo: 2, smart: -3, elegante: -8 }[ctx.look]
   }
   // Colori e abbinamento con gli altri capi
   s += colorScore(it, chosen, ctx)
@@ -307,7 +323,10 @@ function taste(it: Item, chosen: Item[], ctx: Ctx): number {
   if (it.category !== 'accessori') {
     if (t.worn14.some((w) => overlap(w) >= 3)) s -= 4
     if (t.disliked.some((d) => overlap(d) >= 3)) s -= 5
+    // "Rigenera" deve cambiare davvero: via i capi appena proposti e i doppioni di outfit
+    if (ctx.recent.some((r) => overlap(r) >= 2 && r.has(it.id))) s -= 2.5
   }
+  s -= Math.min(5, (ctx.recentUse.get(it.id) ?? 0) * 2.2)
   return s
 }
 
@@ -334,8 +353,6 @@ export function generateRules(input: StylistInput, today: string): OutfitResult 
   const missing: Slot[] = []
   for (const slot of PICK_ORDER) {
     if (!ctx.needs.has(slot)) continue
-    // Sotto un dolcevita non serve un altro top
-    if (slot === 'top' && chosen.some((c) => c.category === 'maglia' && isTurtleneck(c))) continue
     const cands = input.items.filter((it) => SLOT_CATS[slot].includes(it.category))
     if (!cands.length) {
       if (slot !== 'accessorio') missing.push(slot)
@@ -343,14 +360,12 @@ export function generateRules(input: StylistInput, today: string): OutfitResult 
     }
     const scored = cands.map((it) => ({ v: it, score: itemScore(it, slot, chosen, ctx, today) }))
     if (slot === 'accessorio' && Math.max(...scored.map((x) => x.score)) < -2) continue
-    const it = weightedPick(scored)
+    const it = weightedPick(scored, 1.6)
     if (it) {
       chosen.push(it)
       picks.push({ slot, itemId: it.id })
     }
   }
-  // Se manca il top ma c'è una maglia, la maglia basta da sola
-  if (missing.includes('top') && picks.some((p) => p.slot === 'maglia')) missing.splice(missing.indexOf('top'), 1)
   return { picks: sortPicks(picks), reason: explain(chosen, ctx, input.weather, today), engine: 'regole', missing }
 }
 

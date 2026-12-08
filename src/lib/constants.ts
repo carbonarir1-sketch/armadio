@@ -33,7 +33,6 @@ export const MATERIALS = [
   'Poliestere', 'Tecnico', 'Viscosa', 'Velluto', 'Piumino', 'Tela', 'Altro',
 ]
 
-export const FORMALITY_LABELS = ['', 'Sportivo', 'Casual', 'Smart casual', 'Elegante', 'Black tie']
 
 // Palette colori: "neutral" = si abbina con tutto
 export interface ColorDef {
@@ -72,13 +71,14 @@ export const COLORS: ColorDef[] = [
 ]
 export const colorById = (id?: string) => COLORS.find((c) => c.id === id)
 
-export const OCCASIONS = [
-  { id: 'lavoro', label: 'Lavoro', formality: [3, 4] },
-  { id: 'serata', label: 'Serata', formality: [3, 5] },
-  { id: 'palestra', label: 'Palestra', formality: [1, 1] },
-  { id: 'appuntamento', label: 'Appuntamento', formality: [3, 4] },
-  { id: 'montagna', label: 'Montagna', formality: [1, 2] },
-  { id: 'relax', label: 'Relax', formality: [1, 2] },
+// Che tipo di look voglio oggi. "level" = quanto spingere verso i capi più curati
+// che HAI nell'armadio (0 = i più rilassati, 1 = i più eleganti): così anche con
+// un armadio tutto casual "Elegante" tira fuori la versione più curata possibile.
+export const LOOKS = [
+  { id: 'casual', label: 'Casual', level: 0.25 },
+  { id: 'smart', label: 'Smart casual', level: 0.6 },
+  { id: 'elegante', label: 'Elegante', level: 1 },
+  { id: 'sportivo', label: 'Sportivo', level: 0 },
 ] as const
-export type Occasion = (typeof OCCASIONS)[number]['id']
-export const occasionById = (id: Occasion) => OCCASIONS.find((o) => o.id === id)!
+export type Look = (typeof LOOKS)[number]['id']
+export const lookById = (id: string) => LOOKS.find((o) => o.id === id) ?? LOOKS[0]

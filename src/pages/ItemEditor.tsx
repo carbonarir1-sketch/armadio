@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { db, uid, type Item } from '../db/db'
 import {
-  CATEGORIES, COLORS, FORMALITY_LABELS, MATERIALS, SEASONS, STATUSES,
+  CATEGORIES, COLORS, MATERIALS, SEASONS, STATUSES,
   type Category, type Season, type Status,
 } from '../lib/constants'
 import { resolveType, typeById, typesOf } from '../lib/garments'
@@ -423,21 +423,6 @@ export function ItemEditor({ itemId, onClose, onNext }: { itemId?: string; onClo
                       >
                         {s.label}
                       </Chip>
-                    ))}
-                  </div>
-                </Field>
-
-                <Field label={`Eleganza — ${FORMALITY_LABELS[draft.formality]}`}>
-                  <div className="flex items-center justify-between gap-2 pt-1">
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <button key={n} onClick={() => set('formality', n)} className="flex flex-1 flex-col items-center gap-2 py-2">
-                        <motion.span
-                          className="block rounded-full bg-ink"
-                          animate={{ width: n <= draft.formality ? 14 : 6, height: n <= draft.formality ? 14 : 6, opacity: n <= draft.formality ? 1 : 0.25 }}
-                          transition={{ duration: 0.35, ease }}
-                        />
-                        <span className="font-serif text-[15px] text-muted">{n}</span>
-                      </button>
                     ))}
                   </div>
                 </Field>
