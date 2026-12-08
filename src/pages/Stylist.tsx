@@ -100,6 +100,17 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anchorId, items, history])
 
+  // Cambio look o mood con un outfit già sullo schermo: lo rifaccio subito con le nuove scelte
+  const firstPrefs = useRef(true)
+  useEffect(() => {
+    if (firstPrefs.current) {
+      firstPrefs.current = false
+      return
+    }
+    if (result && !busy) generate(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [occasion, mood])
+
   function newOutfit(r: OutfitResult) {
     setResult(r)
     setEntryId(uid())
