@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Sparkles } from 'lucide-react'
 import { confirmAutoFilled, useBatch } from '../lib/batch'
-import { SlidersHorizontal, Plus } from 'lucide-react'
+import { Check, SlidersHorizontal, Plus, WashingMachine } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useMemo, useState } from 'react'
 import { db, type Item } from '../db/db'
@@ -17,6 +17,8 @@ export function Wardrobe({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: st
   const [color, setColor] = useState<string | null>(null)
   const [status, setStatus] = useState<Status | null>(null)
   const [showFilters, setShowFilters] = useState(false)
+  const [dirtyOnly, setDirtyOnly] = useState(false)
+  const toast = useToast()
 
   const filtered = useMemo(
     () =>
@@ -24,9 +26,10 @@ export function Wardrobe({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: st
         (it) =>
           (cat === 'tutto' || it.category === cat) &&
           (!color || it.colorPrimary === color || it.colorSecondary === color) &&
-          (!status || it.status === status),
+          (!status || it.status === status) &&
+          (!dirtyOnly || it.status !== 'pulito'),
       ),
-    [items, cat, color, status],
+    [items, cat, color, status, dirtyOnly],
   )
   const usedColors = useMemo(() => {
     const s = new Set((items ?? []).flatMap((i) => [i.colorPrimary, i.colorSecondary].filter(Boolean) as string[]))
@@ -40,6 +43,17 @@ export function Wardrobe({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: st
   const dirty = (items ?? []).filter((i) => i.status !== 'pulito').length
   const activeFilters = (color ? 1 : 0) + (status ? 1 : 0)
 
+  async function setClean(ids: string[]) {
+    await db.items.bulkUpdate(ids.map((id) => ({ key: id, changes: { status: 'pulito' as const, updatedAt: Date.now() } })))
+  }
+  async function allClean() {
+    const ids = (items ?? []).filter((i) => i.status !== 'pulito').map((i) => i.id)
+    if (!confirm(ids.length === 1 ? 'Segnare il capo come pulito?' : `Segnare tutti i ${ids.length} capi come puliti?`)) return
+    await setClean(ids)
+    setDirtyOnly(false)
+    toast('Tutto pulito e di nuovo nell’armadio')
+  }
+
   return (
     <div className="pb-40">
       <PageHeader
@@ -52,6 +66,34 @@ export function Wardrobe({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: st
       />
 
       {drafts.length > 0 && <DraftStrip drafts={drafts} onOpen={onOpen} />}
+
+      {/* Lavatrice veloce */}
+      <AnimatePresence initial={false}>
+        {(dirty > 0 || dirtyOnly) && (
+          <motion.section
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.4, ease }}
+            className="overflow-hidden"
+          >
+            <div className="mx-6 mt-6 flex items-center gap-3 bg-paper-2 py-3 pl-4 pr-2">
+              <WashingMachine size={18} strokeWidth={1.3} className="shrink-0 text-ink-2" />
+              <div className="min-w-0 flex-1">
+                <div className="text-[13.5px]">{dirty ? `${dirty} ${dirty === 1 ? 'capo da lavare' : 'capi da lavare'}` : 'Tutto pulito'}</div>
+                <button onClick={() => setDirtyOnly((v) => !v)} className="text-[12px] text-muted underline underline-offset-4">
+                  {dirtyOnly ? 'Mostra tutto l’armadio' : 'Vedi quali'}
+                </button>
+              </div>
+              {dirty > 0 && (
+                <button onClick={allClean} className="btn-ink !h-10 !px-4 !text-[11.5px]">
+                  Tutto pulito
+                </button>
+              )}
+            </div>
+          </motion.section>
+        )}
+      </AnimatePresence>
 
       {/* Categorie */}
       <div className="no-scrollbar mt-6 flex gap-2 overflow-x-auto px-6">
@@ -111,7 +153,7 @@ export function Wardrobe({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: st
         <motion.div layout className="mt-7 grid grid-cols-2 gap-x-3 gap-y-7 px-4">
           <AnimatePresence mode="popLayout">
             {filtered.map((it, i) => (
-              <ItemCard key={it.id} item={it} index={i} onClick={() => onOpen(it.id)} />
+              <ItemCard key={it.id} item={it} index={i} onClick={() => onOpen(it.id)} onClean={() => setClean([it.id])} />
             ))}
           </AnimatePresence>
         </motion.div>
@@ -207,17 +249,17 @@ function DraftStrip({ drafts, onOpen }: { drafts: Item[]; onOpen: (id: string) =
   )
 }
 
-function ItemCard({ item, index, onClick }: { item: Item; index: number; onClick: () => void }) {
+function ItemCard({ item, index, onClick, onClean }: { item: Item; index: number; onClick: () => void; onClean: () => void }) {
   return (
-    <motion.button
+    <motion.div
       layout
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, scale: 0.96 }}
       transition={{ duration: 0.5, ease, delay: Math.min(index, 10) * 0.03 }}
-      onClick={onClick}
-      className="group text-left"
+      className="relative"
     >
+    <button onClick={onClick} className="group w-full text-left">
       <div className={`relative aspect-[4/5] overflow-hidden rounded-[2px] ${item.cutout ? 'bg-card' : 'bg-paper-2'}`}>
         <BlobImg
           blob={item.thumb}
@@ -236,7 +278,19 @@ function ItemCard({ item, index, onClick }: { item: Item; index: number; onClick
       <div className="mt-0.5 truncate px-0.5 font-serif text-[17px] leading-tight">
         {item.name || colorById(item.colorPrimary)?.label || 'Senza nome'}
       </div>
-    </motion.button>
+    </button>
+    {/* Un tocco e torna pulito */}
+    {item.status !== 'pulito' && (
+      <motion.button
+        whileTap={{ scale: 0.85 }}
+        onClick={onClean}
+        aria-label="Segna come pulito"
+        className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-ink text-paper shadow"
+      >
+        <Check size={16} strokeWidth={1.75} />
+      </motion.button>
+    )}
+    </motion.div>
   )
 }
 

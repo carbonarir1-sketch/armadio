@@ -1,12 +1,13 @@
 import { motion } from 'motion/react'
 import { ease } from './ui'
 
-export type Tab = 'armadio' | 'stylist' | 'impostazioni'
+export type Tab = 'armadio' | 'stylist' | 'diario' | 'impostazioni'
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'armadio', label: 'Armadio' },
   { id: 'stylist', label: 'Stylist' },
-  { id: 'impostazioni', label: 'Impostazioni' },
+  { id: 'diario', label: 'Diario' },
+  { id: 'impostazioni', label: 'Profilo' },
 ]
 
 export function BottomNav({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => void }) {
@@ -15,7 +16,7 @@ export function BottomNav({ tab, onChange }: { tab: Tab; onChange: (t: Tab) => v
       <div className="mx-auto flex max-w-lg">
         {TABS.map((t) => (
           <button key={t.id} onClick={() => onChange(t.id)} className="relative flex h-14 flex-1 flex-col items-center justify-center">
-            <span className={`text-[11px] font-medium uppercase tracking-[0.2em] transition-colors duration-300 ${tab === t.id ? 'text-ink' : 'text-muted'}`}>
+            <span className={`text-[10.5px] font-medium uppercase tracking-[0.16em] transition-colors duration-300 ${tab === t.id ? 'text-ink' : 'text-muted'}`}>
               {t.label}
             </span>
             {tab === t.id && (

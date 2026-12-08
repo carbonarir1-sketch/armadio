@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { BottomNav, type Tab } from './components/BottomNav'
 import { Sheet, ToastProvider, ease } from './components/ui'
+import { Diary } from './pages/Diary'
 import { ItemEditor } from './pages/ItemEditor'
 import { Settings } from './pages/Settings'
 import { Stylist } from './pages/Stylist'
@@ -15,6 +16,8 @@ type Editor = { mode: 'new' } | { mode: 'edit'; id: string } | null
 export default function App() {
   const [tab, setTab] = useState<Tab>(() => (localStorage.getItem('atelier.tab') as Tab) || 'armadio')
   const [editor, setEditor] = useState<Editor>(null)
+  // "Parti da questo capo": il capo attorno a cui lo Stylist costruisce il look
+  const [anchor, setAnchor] = useState<string | null>(null)
 
   useEffect(() => {
     requestPersistence()
@@ -40,7 +43,8 @@ export default function App() {
             transition={{ duration: 0.4, ease }}
           >
             {tab === 'armadio' && <Wardrobe onAdd={() => setEditor({ mode: 'new' })} onOpen={(id) => setEditor({ mode: 'edit', id })} />}
-            {tab === 'stylist' && <Stylist />}
+            {tab === 'stylist' && <Stylist anchorId={anchor} onAnchor={setAnchor} />}
+            {tab === 'diario' && <Diary />}
             {tab === 'impostazioni' && <Settings />}
           </motion.div>
         </AnimatePresence>
@@ -49,7 +53,13 @@ export default function App() {
       <Sheet open={!!editor} onClose={() => setEditor(null)}>
         {editor && (
           <div className="mx-auto flex h-full w-full max-w-lg flex-col">
-            <ItemEditor key={editor.mode === 'edit' ? editor.id : 'new'} itemId={editor.mode === 'edit' ? editor.id : undefined} onClose={() => setEditor(null)} onNext={(id) => setEditor({ mode: 'edit', id })} />
+            <ItemEditor key={editor.mode === 'edit' ? editor.id : 'new'} itemId={editor.mode === 'edit' ? editor.id : undefined} onClose={() => setEditor(null)} onNext={(id) => setEditor({ mode: 'edit', id })}
+              onStyle={(id) => {
+                setEditor(null)
+                setAnchor(id)
+                go('stylist')
+              }}
+            />
           </div>
         )}
       </Sheet>

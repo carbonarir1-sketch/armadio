@@ -33,7 +33,7 @@ const EMPTY: Draft = {
   material: '', notes: '', price: '', status: 'pulito',
 }
 
-export function ItemEditor({ itemId, onClose, onNext }: { itemId?: string; onClose: () => void; onNext?: (id: string) => void }) {
+export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: string; onClose: () => void; onNext?: (id: string) => void; onStyle?: (id: string) => void }) {
   const toast = useToast()
   const [phase, setPhase] = useState<Phase>(itemId ? 'form' : 'pick')
   const [existing, setExisting] = useState<Item>()
@@ -445,6 +445,12 @@ export function ItemEditor({ itemId, onClose, onNext }: { itemId?: string; onClo
                 <Field label="Note">
                   <textarea className="field min-h-[88px] resize-none" placeholder="Vestibilità, dove l’hai preso, con cosa sta bene…" value={draft.notes} onChange={(e) => set('notes', e.target.value)} />
                 </Field>
+
+                {existing && !existing.draft && onStyle && (
+                  <button onClick={() => onStyle(existing.id)} className="btn-ghost w-full">
+                    <Sparkles size={15} strokeWidth={1.5} /> Crea un look con questo
+                  </button>
+                )}
 
                 {existing && (
                   <button onClick={remove} className="btn w-full border border-accent/40 text-accent">

@@ -48,6 +48,27 @@ export interface StylistInput {
   prefs?: StylePrefs
   /** Outfit proposti di recente (il più recente per primo): per non ripetersi a ogni "Rigenera" */
   recent?: string[][]
+  /** "Parti da questo capo": l'outfit si costruisce attorno a lui */
+  anchor?: Item
+}
+
+// Mood a pulsanti: l'id è anche la parola chiave che il motore riconosce
+export const MOODS = [
+  { id: 'colore', label: 'Voglia di colore' },
+  { id: 'sobrio', label: 'Sobrio' },
+  { id: 'total black', label: 'Total black' },
+  { id: 'tono su tono', label: 'Tono su tono' },
+  { id: 'comodo', label: 'Comodo' },
+  { id: 'chic', label: 'Chic' },
+] as const
+/** Mood che non stanno insieme: sceglierne uno spegne gli altri */
+export const MOOD_CLASH: Record<string, string[]> = {
+  colore: ['sobrio', 'total black'],
+  sobrio: ['colore'],
+  'total black': ['colore', 'tono su tono'],
+  'tono su tono': ['total black'],
+  comodo: ['chic'],
+  chic: ['comodo'],
 }
 
 // ————— Gusti imparati dallo storico —————
@@ -97,6 +118,7 @@ interface Ctx {
   moodComfort: boolean
   moodDressy: boolean
   moodTonal: boolean
+  moodBlack: boolean
   needs: Set<Slot>
   /** Escursione termica forte: vestirsi a strati */
   layered: boolean
@@ -159,6 +181,7 @@ function buildCtx({ weather, occasion, mood, history, prefs, items, recent = [] 
     feel, rain, wind, seasons: seasonsFor(feel), level, range, look,
     moodColor, moodComfort, moodDressy,
     moodTonal: has('tono su tono', 'monocrom', 'total'),
+    moodBlack: has('total black', 'tutto nero'),
     needs,
     layered: w.tMax - w.tMin >= 9 && (needs.has('maglia') || needs.has('capospalla')),
     tMax: w.tMax,
@@ -200,6 +223,13 @@ function colorScore(cand: Item, chosen: Item[], ctx: Ctx): number {
   }
   if (ctx.moodColor > 0) s += mine.length ? 1.5 : -0.5
   if (ctx.moodColor < 0) s += mine.length ? -2 : 1
+  if (ctx.moodBlack) s += cand.colorPrimary === 'nero' ? 3 : cand.colorPrimary === 'antracite' ? 1 : cand.category === 'accessori' ? 0 : -1.5
+  // Tono su tono: stessa famiglia di colore dei capi già scelti
+  if (ctx.moodTonal && !ctx.moodBlack && chosen.length) {
+    const near = chosen.some((c) => c.colorPrimary === cand.colorPrimary || (hueDist(c.colorPrimary, cand.colorPrimary) ?? 99) < 40 ||
+      (BROWN.includes(c.colorPrimary) && BROWN.includes(cand.colorPrimary)) || (['grigio', 'antracite', 'nero'].includes(c.colorPrimary) && ['grigio', 'antracite', 'nero'].includes(cand.colorPrimary)))
+    s += near ? 1.5 : -0.5
+  }
   // Il mio stile: colori preferiti e da evitare
   const { favColors, avoidColors, style } = ctx.prefs
   if (favColors.includes(cand.colorPrimary)) s += 1.2
@@ -351,8 +381,16 @@ export function generateRules(input: StylistInput, today: string): OutfitResult 
   const chosen: Item[] = []
   const picks: Pick[] = []
   const missing: Slot[] = []
+  // Il capo di partenza va per primo: tutto il resto si abbina a lui
+  const anchor = input.anchor
+  const anchorSlot = anchor ? slotOf(anchor.category) : null
+  if (anchor && anchorSlot) {
+    ctx.needs.add(anchorSlot)
+    chosen.push(anchor)
+    picks.push({ slot: anchorSlot, itemId: anchor.id })
+  }
   for (const slot of PICK_ORDER) {
-    if (!ctx.needs.has(slot)) continue
+    if (!ctx.needs.has(slot) || slot === anchorSlot) continue
     const cands = input.items.filter((it) => SLOT_CATS[slot].includes(it.category))
     if (!cands.length) {
       if (slot !== 'accessorio') missing.push(slot)
@@ -366,7 +404,7 @@ export function generateRules(input: StylistInput, today: string): OutfitResult 
       picks.push({ slot, itemId: it.id })
     }
   }
-  return { picks: sortPicks(picks), reason: explain(chosen, ctx, input.weather, today), engine: 'regole', missing }
+  return { picks: sortPicks(picks), reason: explain(chosen, ctx, input.weather, today, anchor), engine: 'regole', missing }
 }
 
 /** Sostituisce un solo capo tenendo fermi gli altri */
@@ -388,8 +426,9 @@ export const sortPicks = (p: Pick[]) => [...p].sort((a, b) => SLOT_ORDER.indexOf
 const itemName = (it: Item) =>
   (it.name || `${resolveType(it)?.label ?? categoryLabel(it.category)} ${colorById(it.colorPrimary)?.label.toLowerCase() ?? ''}`).trim().toLowerCase()
 
-function explain(chosen: Item[], ctx: Ctx, w: WeatherSnapshot | null, today: string): string {
+function explain(chosen: Item[], ctx: Ctx, w: WeatherSnapshot | null, today: string, anchor?: Item): string {
   const parts: string[] = []
+  if (anchor) parts.push(`Tutto costruito attorno a ${itemName(anchor)}.`)
   // 1. Il meteo e gli strati
   if (w) {
     const outer = chosen.find((c) => c.category === 'giacca') ?? chosen.find((c) => c.category === 'maglia')
@@ -412,9 +451,10 @@ function explain(chosen: Item[], ctx: Ctx, w: WeatherSnapshot | null, today: str
       const v = t.pair.get(pairKey(chosen[i].id, chosen[j].id)) ?? 0
       if (v >= 0.9 && (!bestPair || v > bestPair[2])) bestPair = [chosen[i], chosen[j], v]
     }
-  const loved = chosen.filter((c) => (t.item.get(c.id) ?? 0) >= 0.9).sort((a, b) => (t.item.get(b.id) ?? 0) - (t.item.get(a.id) ?? 0))[0]
-  const forgotten = chosen.find((c) => c.lastWorn && (Date.parse(today) - Date.parse(c.lastWorn)) / 86400000 > 21)
-  const fresh = chosen.find((c) => !c.lastWorn && c.wearCount === 0 && c.category !== 'accessori')
+  const rest = chosen.filter((c) => c !== anchor) // il capo di partenza è già citato
+  const loved = rest.filter((c) => (t.item.get(c.id) ?? 0) >= 0.9).sort((a, b) => (t.item.get(b.id) ?? 0) - (t.item.get(a.id) ?? 0))[0]
+  const forgotten = rest.find((c) => c.lastWorn && (Date.parse(today) - Date.parse(c.lastWorn)) / 86400000 > 21)
+  const fresh = rest.find((c) => !c.lastWorn && c.wearCount === 0 && c.category !== 'accessori')
   if (bestPair) parts.push(`${cap(itemName(bestPair[0]))} con ${itemName(bestPair[1])}: un abbinamento che ti è già piaciuto.`)
   else if (loved) parts.push(`Riprendo ${itemName(loved)}, che ti piace.`)
   else if (forgotten) parts.push(`Rispolvero ${itemName(forgotten)}, che non metti da un po’.`)

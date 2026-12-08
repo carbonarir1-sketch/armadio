@@ -37,7 +37,7 @@ function layout(slots: Slot[]): Partial<Record<Slot, Box>> {
   return out
 }
 
-export function Collage({ picks, items, onTap }: { picks: Pick[]; items: Map<string, Item>; onTap?: (slot: Slot) => void }) {
+export function Collage({ picks, items, onTap, still = false }: { picks: Pick[]; items: Map<string, Item>; onTap?: (slot: Slot) => void; still?: boolean }) {
   const boxes = layout(picks.map((p) => p.slot))
   return (
     <div className="relative aspect-[4/5] w-full overflow-hidden bg-card">
@@ -48,26 +48,26 @@ export function Collage({ picks, items, onTap }: { picks: Pick[]; items: Map<str
           const it = items.get(p.itemId)
           const box = boxes[p.slot]
           if (!it || !box) return null
-          return <Piece key={p.itemId} item={it} box={box} index={i} onTap={() => onTap?.(p.slot)} />
+          return <Piece key={p.itemId} item={it} box={box} index={i} still={still} onTap={() => onTap?.(p.slot)} />
         })}
       </AnimatePresence>
     </div>
   )
 }
 
-function Piece({ item, box, index, onTap }: { item: Item; box: Box; index: number; onTap: () => void }) {
-  const url = useObjectUrl(item.image)
+function Piece({ item, box, index, still, onTap }: { item: Item; box: Box; index: number; still: boolean; onTap: () => void }) {
+  // Nelle miniature (diario) basta la foto piccola ed è tutto fermo, niente pulsanti annidati
+  const url = useObjectUrl(still ? item.thumb : item.image)
+  const Tag = still ? motion.div : motion.button
   return (
-    <motion.button
-      type="button"
-      onClick={onTap}
+    <Tag
+      {...(still ? {} : { type: 'button' as const, onClick: onTap, whileTap: { scale: 0.97 } })}
       className="absolute flex items-center justify-center"
       style={{ left: `${box.l}%`, top: `${box.t}%`, width: `${box.w}%`, height: `${box.h}%`, zIndex: box.z }}
-      initial={{ opacity: 0, y: 18, scale: 0.94, rotate: box.r * 2 }}
+      initial={still ? false : { opacity: 0, y: 18, scale: 0.94, rotate: box.r * 2 }}
       animate={{ opacity: 1, y: 0, scale: 1, rotate: box.r }}
       exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.25 } }}
       transition={{ duration: 0.7, ease, delay: index * 0.07 }}
-      whileTap={{ scale: 0.97 }}
     >
       {url && (
         <img
@@ -77,6 +77,6 @@ function Piece({ item, box, index, onTap }: { item: Item; box: Box; index: numbe
           className={`max-h-full max-w-full object-contain ${item.cutout ? 'lift' : 'rounded-[2px] shadow-[var(--shadow)]'}`}
         />
       )}
-    </motion.button>
+    </Tag>
   )
 }
