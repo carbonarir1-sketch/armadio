@@ -240,7 +240,7 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
         <button onClick={onClose} className="flex h-11 w-11 items-center justify-center" aria-label="Chiudi">
           <X size={22} strokeWidth={1.25} />
         </button>
-        <span className="eyebrow">{existing?.draft ? 'Da controllare' : existing ? 'Scheda capo' : 'Nuovo capo'}</span>
+        <span className="text-[16px] font-semibold">{existing?.draft ? 'Da controllare' : existing ? 'Scheda capo' : 'Nuovo capo'}</span>
         {existing ? (
           <button onClick={remove} className="flex h-11 w-11 items-center justify-center text-accent" aria-label="Elimina capo">
             <Trash2 size={20} strokeWidth={1.4} />
@@ -288,14 +288,14 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
           {phase === 'processing' && (
             <Fade key="processing">
               <div className="px-6 pt-4">
-                <div className="relative mx-auto aspect-[4/5] w-full max-w-sm overflow-hidden bg-paper-2">
+                <div className="relative mx-auto aspect-[4/5] w-full max-w-sm overflow-hidden rounded-[24px] bg-paper-2">
                   <BlobImg blob={photo} className="h-full w-full object-cover opacity-60" />
                   <div className="shimmer absolute inset-0 opacity-40 mix-blend-overlay" />
                 </div>
                 <div className="mx-auto mt-6 max-w-sm">
                   <div className="eyebrow">{progress.label}</div>
-                  <div className="mt-3 h-px w-full bg-line">
-                    <motion.div className="h-px bg-ink" animate={{ width: `${Math.max(4, progress.ratio * 100)}%` }} transition={{ duration: 0.4 }} />
+                  <div className="mt-3 h-1 w-full overflow-hidden rounded-full bg-paper-2">
+                    <motion.div className="h-1 rounded-full bg-ink" animate={{ width: `${Math.max(4, progress.ratio * 100)}%` }} transition={{ duration: 0.4 }} />
                   </div>
                   <button
                     className="mt-6 text-[13px] text-muted underline underline-offset-4"
@@ -344,7 +344,7 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
           {phase === 'form' && (
             <Fade key="form">
               <div className="px-6">
-                <div className={`relative mx-auto aspect-square w-full max-w-[280px] ${useCut && cut ? 'checker rounded-sm' : ''}`}>
+                <div className={`relative mx-auto aspect-square w-full max-w-[280px] overflow-hidden rounded-[28px] ${useCut && cut ? 'bg-stage' : 'bg-paper-2'}`}>
                   <BlobImg blob={shown} className={`h-full w-full ${useCut && cut ? 'lift object-contain p-6' : 'object-cover'}`} />
                 </div>
                 {cut && photo && (
@@ -422,12 +422,12 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
 
                 {/* Stagione e materiale: li compila il tipo di capo, si aprono solo per correggerli */}
                 <Field label="Stagione e materiale">
-                  <button onClick={() => setDetailsOpen((v) => !v)} className="flex w-full items-center justify-between gap-3 border-b border-line pb-3 text-left">
+                  <button onClick={() => setDetailsOpen((v) => !v)} className="flex w-full items-center justify-between gap-3 rounded-2xl bg-paper-2 px-4 py-3.5 text-left">
                     <span className="font-serif text-[18px]">
                       {draft.seasons.length ? draft.seasons.map((x) => SEASONS.find((z) => z.id === x)?.label).join(', ') : 'Tutte le stagioni'}
                       <span className="text-muted"> · {draft.material || 'materiale ?'}</span>
                     </span>
-                    <span className="shrink-0 text-[12px] uppercase tracking-[0.14em] text-muted">{detailsOpen ? 'Chiudi' : 'Modifica'}</span>
+                    <span className="shrink-0 text-[13px] font-medium text-accent">{detailsOpen ? 'Chiudi' : 'Modifica'}</span>
                   </button>
                   <AnimatePresence initial={false}>
                     {detailsOpen && (
@@ -465,7 +465,7 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
                 )}
 
                 {existing && (
-                  <button onClick={remove} className="btn w-full border border-accent/40 text-accent">
+                  <button onClick={remove} className="btn w-full bg-accent/10 text-accent">
                     <Trash2 size={15} strokeWidth={1.5} /> Togli dall’armadio
                   </button>
                 )}
@@ -521,9 +521,9 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 
 function PickButton({ icon, label, hint, capture, multiple, onFiles }: { icon: ReactNode; label: string; hint?: string; capture?: boolean; multiple?: boolean; onFiles: (f: File[]) => void }) {
   return (
-    <label className="flex h-20 cursor-pointer items-center justify-between border-t border-line px-1 transition-opacity active:opacity-60">
+    <label className="panel flex h-20 cursor-pointer items-center justify-between px-5 transition-transform active:scale-[0.98]">
       <span>
-        <span className="block font-serif text-[24px] leading-tight">{label}</span>
+        <span className="block font-serif text-[26px] leading-tight">{label}</span>
         {hint && <span className="block text-[12px] text-muted">{hint}</span>}
       </span>
       {icon}
@@ -575,7 +575,7 @@ function Compare({ before, after }: { before: Blob; after: Blob }) {
   return (
     <div
       ref={ref}
-      className="relative aspect-[4/5] w-full touch-none select-none overflow-hidden rounded-sm bg-paper-2"
+      className="relative aspect-[4/5] w-full touch-none select-none overflow-hidden rounded-[24px] bg-paper-2"
       onPointerDown={(e) => { (e.target as Element).setPointerCapture?.(e.pointerId); move(e.clientX) }}
       onPointerMove={(e) => e.buttons && move(e.clientX)}
     >

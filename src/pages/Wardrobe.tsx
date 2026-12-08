@@ -3,13 +3,13 @@ import { Sparkles } from 'lucide-react'
 import { confirmAutoFilled, useBatch } from '../lib/batch'
 import { Check, SlidersHorizontal, Plus, WashingMachine } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { db, type Item } from '../db/db'
 import { CATEGORIES, COLORS, STATUSES, categoryLabel, colorById, statusLabel, type Category, type Status } from '../lib/constants'
 import { resolveType } from '../lib/garments'
-import { BlobImg, Chip, ColorDot, PageHeader, ease, useToast } from '../components/ui'
+import { BlobImg, Chip, ColorDot, PageHeader, ease, spring, useToast } from '../components/ui'
 
-export function Wardrobe({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: string) => void }) {
+export function Wardrobe({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: string, from?: DOMRect) => void }) {
   const all = useLiveQuery(() => db.items.orderBy('createdAt').reverse().toArray(), [])
   const items = useMemo(() => all?.filter((i) => !i.draft), [all])
   const drafts = useMemo(() => (all ?? []).filter((i) => i.draft).reverse(), [all])
@@ -55,8 +55,9 @@ export function Wardrobe({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: st
   }
 
   return (
-    <div className="pb-40">
+    <div style={{ paddingBottom: 'calc(var(--nav-space) + 90px)' }}>
       <PageHeader
+        compact="Armadio"
         kicker={items ? `N° ${String(items.length).padStart(2, '0')} capi${dirty ? ` · ${dirty} da lavare` : ''}` : '—'}
         title={
           <>
@@ -77,7 +78,7 @@ export function Wardrobe({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: st
             transition={{ duration: 0.4, ease }}
             className="overflow-hidden"
           >
-            <div className="mx-6 mt-6 flex items-center gap-3 bg-paper-2 py-3 pl-4 pr-2">
+            <div className="panel mx-4 mt-5 flex items-center gap-3 py-2.5 pl-4 pr-2">
               <WashingMachine size={18} strokeWidth={1.3} className="shrink-0 text-ink-2" />
               <div className="min-w-0 flex-1">
                 <div className="text-[13.5px]">{dirty ? `${dirty} ${dirty === 1 ? 'capo da lavare' : 'capi da lavare'}` : 'Tutto pulito'}</div>
@@ -86,7 +87,7 @@ export function Wardrobe({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: st
                 </button>
               </div>
               {dirty > 0 && (
-                <button onClick={allClean} className="btn-ink !h-10 !px-4 !text-[11.5px]">
+                <button onClick={allClean} className="btn-ink !h-10 !px-4 !text-[13px]">
                   Tutto pulito
                 </button>
               )}
@@ -95,8 +96,9 @@ export function Wardrobe({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: st
         )}
       </AnimatePresence>
 
-      {/* Categorie */}
-      <div className="no-scrollbar mt-6 flex gap-2 overflow-x-auto px-6">
+      {/* Categorie: restano attaccate in alto mentre scorri */}
+      <div className="sticky z-10 mt-4 bg-paper/85 py-2.5 backdrop-blur-xl" style={{ top: 'var(--top-bar)' }}>
+      <div className="no-scrollbar flex gap-2 overflow-x-auto px-4">
         <Chip on={cat === 'tutto'} onClick={() => setCat('tutto')}>Tutto</Chip>
         {CATEGORIES.filter((c) => counts.get(c.id)).map((c) => (
           <Chip key={c.id} on={cat === c.id} onClick={() => setCat(c.id)}>
@@ -105,12 +107,14 @@ export function Wardrobe({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: st
         ))}
         <button
           onClick={() => setShowFilters((v) => !v)}
-          className={`chip ${activeFilters ? 'border-ink' : ''}`}
+          data-on={activeFilters > 0}
+          className="chip"
           aria-label="Altri filtri"
         >
           <SlidersHorizontal size={14} strokeWidth={1.5} />
           {activeFilters ? activeFilters : null}
         </button>
+      </div>
       </div>
 
       {/* Filtri colore / stato */}
@@ -150,10 +154,10 @@ export function Wardrobe({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: st
       {all && all.length === 0 ? (
         <EmptyState onAdd={onAdd} />
       ) : (
-        <motion.div layout className="mt-7 grid grid-cols-2 gap-x-3 gap-y-7 px-4">
+        <motion.div layout className="mt-3 grid grid-cols-3 gap-x-2.5 gap-y-5 px-4">
           <AnimatePresence mode="popLayout">
             {filtered.map((it, i) => (
-              <ItemCard key={it.id} item={it} index={i} onClick={() => onOpen(it.id)} onClean={() => setClean([it.id])} />
+              <ItemCard key={it.id} item={it} index={i} onClick={(r) => onOpen(it.id, r)} onClean={() => setClean([it.id])} />
             ))}
           </AnimatePresence>
         </motion.div>
@@ -166,8 +170,8 @@ export function Wardrobe({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: st
       <motion.button
         whileTap={{ scale: 0.92 }}
         onClick={onAdd}
-        className="fixed bottom-24 right-5 z-20 flex h-16 w-16 items-center justify-center rounded-full bg-ink text-paper shadow-[var(--shadow)]"
-        style={{ marginBottom: 'env(safe-area-inset-bottom)' }}
+        className="fixed right-5 z-20 flex h-14 w-14 items-center justify-center rounded-full bg-ink text-paper shadow-[var(--shadow-float)]"
+        style={{ bottom: 'calc(var(--nav-space) + 12px)' }}
         aria-label="Aggiungi capo"
       >
         <Plus size={26} strokeWidth={1.25} />
@@ -184,14 +188,14 @@ function DraftStrip({ drafts, onOpen }: { drafts: Item[]; onOpen: (id: string) =
   const auto = ready.filter((d) => d.autoFilled)
   const first = ready[0]
   return (
-    <section className="mt-7 border-y border-line py-5">
-      <div className="flex items-baseline justify-between px-6">
-        <h2 className="font-serif text-[22px]">
+    <section className="panel mx-4 mt-6 py-5">
+      <div className="flex items-baseline justify-between px-5">
+        <h2 className="font-serif text-[24px]">
           Da controllare <span className="text-muted">{drafts.length}</span>
         </h2>
         {auto.length > 0 && !batch.running && (
           <button
-            className="text-[12px] uppercase tracking-[0.14em] text-ink-2 underline underline-offset-4"
+            className="text-[13px] font-medium text-ink-2 underline underline-offset-4"
             onClick={async () => {
               if (!confirm(`Confermare i ${auto.length} capi riconosciuti in automatico senza controllarli uno per uno?`)) return
               const n = await confirmAutoFilled()
@@ -204,7 +208,7 @@ function DraftStrip({ drafts, onOpen }: { drafts: Item[]; onOpen: (id: string) =
       </div>
 
       {batch.running && (
-        <div className="mt-3 px-6">
+        <div className="mt-3 px-5">
           <div className="flex justify-between text-[12.5px] text-ink-2">
             <span>{batch.label}</span>
             <span className="text-muted">ne mancano {batch.remaining}</span>
@@ -216,7 +220,7 @@ function DraftStrip({ drafts, onOpen }: { drafts: Item[]; onOpen: (id: string) =
         </div>
       )}
 
-      <div className="no-scrollbar mt-4 flex gap-3 overflow-x-auto px-6">
+      <div className="no-scrollbar mt-4 flex gap-3 overflow-x-auto px-5">
         {drafts.map((d) => (
           <button
             key={d.id}
@@ -224,7 +228,7 @@ function DraftStrip({ drafts, onOpen }: { drafts: Item[]; onOpen: (id: string) =
             onClick={() => onOpen(d.id)}
             className="w-[92px] shrink-0 text-left disabled:cursor-default"
           >
-            <div className={`relative aspect-[4/5] overflow-hidden rounded-[2px] ${d.cutout ? 'bg-card' : 'bg-paper-2'}`}>
+            <div className={`relative aspect-[4/5] overflow-hidden rounded-2xl ${d.cutout ? 'bg-paper' : 'bg-paper'}`}>
               <BlobImg blob={d.thumb} className={`h-full w-full ${d.cutout ? 'lift object-contain p-2' : 'object-cover'} ${d.processing ? 'opacity-40' : ''}`} />
               {d.processing && <div className="shimmer absolute inset-0 opacity-50" />}
               {d.autoFilled && !d.processing && (
@@ -239,8 +243,8 @@ function DraftStrip({ drafts, onOpen }: { drafts: Item[]; onOpen: (id: string) =
       </div>
 
       {first && (
-        <div className="mt-4 px-6">
-          <button className="btn-ghost w-full" onClick={() => onOpen(first.id)}>
+        <div className="mt-4 px-5">
+          <button className="btn-ink w-full" onClick={() => onOpen(first.id)}>
             Controlla uno per uno
           </button>
         </div>
@@ -249,47 +253,48 @@ function DraftStrip({ drafts, onOpen }: { drafts: Item[]; onOpen: (id: string) =
   )
 }
 
-function ItemCard({ item, index, onClick, onClean }: { item: Item; index: number; onClick: () => void; onClean: () => void }) {
+function ItemCard({ item, index, onClick, onClean }: { item: Item; index: number; onClick: (from: DOMRect) => void; onClean: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
   return (
     <motion.div
       layout
-      initial={{ opacity: 0, y: 14 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, scale: 0.96 }}
-      transition={{ duration: 0.5, ease, delay: Math.min(index, 10) * 0.03 }}
+      exit={{ opacity: 0, scale: 0.94 }}
+      transition={{ ...spring, delay: Math.min(index, 12) * 0.02 }}
       className="relative"
     >
-    <button onClick={onClick} className="group w-full text-left">
-      <div className={`relative aspect-[4/5] overflow-hidden rounded-[2px] ${item.cutout ? 'bg-card' : 'bg-paper-2'}`}>
-        <BlobImg
-          blob={item.thumb}
-          className={`h-full w-full transition-transform duration-700 ease-[var(--ease-soft)] group-active:scale-[0.97] ${item.cutout ? 'lift object-contain p-5' : 'object-cover'} ${item.status !== 'pulito' ? 'opacity-45 grayscale-[40%]' : ''}`}
-        />
-        {item.status !== 'pulito' && (
-          <span className="absolute left-2 top-2 rounded-full bg-paper/90 px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.14em] text-ink-2 backdrop-blur">
-            {statusLabel(item.status)}
-          </span>
-        )}
-      </div>
-      <div className="mt-2.5 flex items-center gap-2 px-0.5">
-        <ColorDot id={item.colorPrimary} size={9} />
-        <span className="eyebrow !tracking-[0.16em]">{resolveType(item)?.label ?? categoryLabel(item.category)}</span>
-      </div>
-      <div className="mt-0.5 truncate px-0.5 font-serif text-[17px] leading-tight">
-        {item.name || colorById(item.colorPrimary)?.label || 'Senza nome'}
-      </div>
-    </button>
-    {/* Un tocco e torna pulito */}
-    {item.status !== 'pulito' && (
-      <motion.button
-        whileTap={{ scale: 0.85 }}
-        onClick={onClean}
-        aria-label="Segna come pulito"
-        className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-ink text-paper shadow"
-      >
-        <Check size={16} strokeWidth={1.75} />
+      <motion.button whileTap={{ scale: 0.96 }} transition={spring} onClick={() => ref.current && onClick(ref.current.getBoundingClientRect())} className="w-full text-left">
+        <div ref={ref} className={`relative aspect-[4/5] overflow-hidden rounded-[18px] ${item.cutout ? 'bg-card' : 'bg-paper-2'}`}>
+          <BlobImg
+            blob={item.thumb}
+            className={`h-full w-full ${item.cutout ? 'lift object-contain p-3' : 'object-cover'} ${item.status !== 'pulito' ? 'opacity-40 grayscale-[40%]' : ''}`}
+          />
+          {item.status !== 'pulito' && (
+            <span className="absolute bottom-1.5 left-1.5 rounded-full bg-paper/90 px-2 py-0.5 text-[10.5px] font-medium text-ink-2 backdrop-blur">
+              {statusLabel(item.status)}
+            </span>
+          )}
+        </div>
+        <div className="mt-1.5 truncate px-0.5 text-[13px] font-medium leading-tight">
+          {item.name || colorById(item.colorPrimary)?.label || 'Senza nome'}
+        </div>
+        <div className="mt-0.5 flex items-center gap-1.5 px-0.5">
+          <ColorDot id={item.colorPrimary} size={8} />
+          <span className="truncate text-[11.5px] text-muted">{resolveType(item)?.label ?? categoryLabel(item.category)}</span>
+        </div>
       </motion.button>
-    )}
+      {/* Un tocco e torna pulito */}
+      {item.status !== 'pulito' && (
+        <motion.button
+          whileTap={{ scale: 0.85 }}
+          onClick={onClean}
+          aria-label="Segna come pulito"
+          className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-ink text-paper shadow"
+        >
+          <Check size={15} strokeWidth={1.9} />
+        </motion.button>
+      )}
     </motion.div>
   )
 }

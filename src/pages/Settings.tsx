@@ -75,10 +75,10 @@ export function Settings() {
   }
 
   return (
-    <div className="pb-40">
-      <PageHeader kicker="Preferenze" title={<em className="italic">Impostazioni</em>} />
+    <div style={{ paddingBottom: 'calc(var(--nav-space) + 40px)' }}>
+      <PageHeader kicker="Preferenze e backup" compact="Profilo" title={<>Il tuo <em className="italic">profilo</em></>} />
 
-      <Section title="Il mio stile" note="Lo stylist ne tiene conto ogni giorno. Il mood che scrivi nello Stylist vale solo per quel giorno.">
+      <Section title="Il mio stile" note="Lo stylist ne tiene conto ogni giorno. Il mood che scegli nello Stylist vale solo per quel giorno.">
         <div className="eyebrow mb-3">Stile</div>
         <div className="flex flex-wrap gap-2">
           {STYLES.map((st) => (
@@ -112,7 +112,7 @@ export function Settings() {
           <button className="btn-ink" onClick={doExport} disabled={!!backupBusy}>
             <Download size={16} strokeWidth={1.5} /> Esporta armadio
           </button>
-          <label className={`btn-ghost ${backupBusy ? 'pointer-events-none opacity-40' : ''}`}>
+          <label className={`btn bg-paper text-ink ${backupBusy ? 'pointer-events-none opacity-40' : ''}`}>
             <Upload size={16} strokeWidth={1.5} /> Importa backup
             <input type="file" accept="application/json,.json" className="hidden" onChange={(e) => doImport(e.target.files?.[0])} />
           </label>
@@ -146,8 +146,8 @@ function ColorPick({ selected, onToggle, cross }: { selected: string[]; onToggle
 
 function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
-    <section className="mx-6 mt-10 border-t border-ink pt-4">
-      <h2 className="font-serif text-[26px]">{title}</h2>
+    <section className="panel mx-4 mt-5 p-5">
+      <h2 className="font-serif text-[28px] leading-tight">{title}</h2>
       {note && <p className="mt-1.5 text-[13px] leading-relaxed text-muted">{note}</p>}
       <div className="mt-4">{children}</div>
     </section>

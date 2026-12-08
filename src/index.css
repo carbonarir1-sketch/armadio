@@ -1,5 +1,5 @@
-@import '@fontsource-variable/bodoni-moda';
-@import '@fontsource-variable/bodoni-moda/wght-italic.css';
+@import '@fontsource/instrument-serif/400.css';
+@import '@fontsource/instrument-serif/400-italic.css';
 @import '@fontsource-variable/inter-tight';
 @import 'tailwindcss';
 
@@ -7,7 +7,8 @@
 :root {
   --paper: #ffffff;
   --paper-2: #f2f0ec;
-  --card: #f7f6f3;
+  --card: #f5f3ef;
+  --stage: #efece6; /* fondo del collage */
   --ink: #161513;
   --ink-2: #4a4640;
   --muted: #8d877e;
@@ -15,18 +16,24 @@
   --accent: #9e3b26;
   --accent-ink: #fbfaf7;
   --shadow: 0 1px 0 rgba(0, 0, 0, 0.02), 0 12px 32px -18px rgba(40, 30, 20, 0.35);
+  --shadow-float: 0 1px 2px rgba(30, 20, 10, 0.06), 0 18px 40px -16px rgba(30, 20, 10, 0.28);
+  /* Spazio occupato dalla barra galleggiante in basso */
+  --nav-space: calc(max(env(safe-area-inset-bottom), 10px) + 72px);
+  /* Altezza della barra compatta in alto */
+  --top-bar: calc(max(env(safe-area-inset-top), 12px) + 44px);
 }
 @theme {
   --color-paper: var(--paper);
   --color-paper-2: var(--paper-2);
   --color-card: var(--card);
+  --color-stage: var(--stage);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
-  --font-serif: 'Bodoni Moda Variable', 'Didot', 'Bodoni 72', Georgia, serif;
+  --font-serif: 'Instrument Serif', 'Iowan Old Style', Georgia, serif;
   --font-sans: 'Inter Tight Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -43,6 +50,7 @@ html {
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
   color-scheme: only light;
+  overflow-x: clip;
 }
 body {
   font-family: var(--font-sans);
@@ -70,31 +78,35 @@ button {
 
 /* Classi riutilizzabili (Tailwind v4: @utility) */
 @utility eyebrow {
-  @apply text-[10.5px] font-medium uppercase tracking-[0.22em] text-muted;
+  @apply text-[12.5px] font-medium text-muted;
 }
 @utility display {
-  @apply font-serif font-normal leading-[0.95] tracking-[-0.02em];
+  @apply font-serif font-normal leading-[0.95] tracking-[-0.015em];
 }
 @utility btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 h-12 text-[13px] font-medium tracking-[0.06em] uppercase transition-all duration-300 active:scale-[0.97] disabled:opacity-40 disabled:pointer-events-none;
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 h-[52px] text-[15px] font-medium transition-all duration-200 active:scale-[0.97] disabled:opacity-40 disabled:pointer-events-none;
 }
 @utility btn-ink {
   @apply btn bg-ink text-paper;
 }
 @utility btn-ghost {
-  @apply btn border border-line text-ink bg-transparent;
+  @apply btn bg-paper-2 text-ink;
 }
 @utility btn-accent {
   @apply btn bg-accent text-accent-ink;
 }
 @utility field {
-  @apply w-full bg-transparent border-0 border-b border-line py-3 text-[15px] outline-none transition-colors focus:border-ink placeholder:text-muted;
+  @apply w-full rounded-2xl bg-paper-2 px-4 py-3.5 text-[15px] outline-none ring-1 ring-transparent transition-shadow focus:ring-ink/25 placeholder:text-muted;
 }
 @utility chip {
-  @apply inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border border-line text-[13px] whitespace-nowrap transition-all duration-300 active:scale-[0.96];
+  @apply inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-paper-2 text-[13.5px] text-ink-2 whitespace-nowrap transition-all duration-200 active:scale-[0.95];
   &[data-on='true'] {
-    @apply bg-ink text-paper border-ink;
+    @apply bg-ink text-paper;
   }
+}
+/* Pannello morbido (meteo, avvisi) */
+@utility panel {
+  @apply rounded-3xl bg-paper-2;
 }
 
 .no-scrollbar::-webkit-scrollbar {

@@ -1,8 +1,10 @@
-import { AnimatePresence, motion } from 'motion/react'
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { AnimatePresence, motion, useScroll, useTransform } from 'motion/react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { colorById } from '../lib/constants'
 
 export const ease = [0.22, 1, 0.36, 1] as const
+/** Movimento "a molla": rapido e naturale, per tutto ciò che tocchi */
+export const spring = { type: 'spring', stiffness: 420, damping: 36, mass: 0.9 } as const
 
 // ————— Immagini da Blob —————
 export function useObjectUrl(blob?: Blob | null) {
@@ -50,13 +52,13 @@ export function Chip({ on, onClick, children, className = '' }: { on?: boolean; 
 
 export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { id: T; label: string }[]; onChange: (v: T) => void }) {
   return (
-    <div className="relative flex rounded-full border border-line p-1">
+    <div className="relative flex rounded-full bg-paper-2 p-1">
       {options.map((o) => (
-        <button key={o.id} type="button" onClick={() => onChange(o.id)} className="relative z-10 h-9 flex-1 whitespace-nowrap px-4 text-[12.5px] tracking-wide">
+        <button key={o.id} type="button" onClick={() => onChange(o.id)} className="relative z-10 h-10 flex-1 whitespace-nowrap px-4 text-[13.5px]">
           {value === o.id && (
-            <motion.span layoutId={`seg-${options.map((x) => x.id).join()}`} className="absolute inset-0 -z-10 rounded-full bg-ink" transition={{ duration: 0.45, ease }} />
+            <motion.span layoutId={`seg-${options.map((x) => x.id).join()}`} className="absolute inset-0 -z-10 rounded-full bg-paper shadow-[0_1px_3px_rgba(0,0,0,0.12)]" transition={spring} />
           )}
-          <span className={`transition-colors duration-300 ${value === o.id ? 'text-paper' : 'text-ink-2'}`}>{o.label}</span>
+          <span className={`transition-colors duration-200 ${value === o.id ? 'font-medium text-ink' : 'text-ink-2'}`}>{o.label}</span>
         </button>
       ))}
     </div>
@@ -81,25 +83,39 @@ export function Toggle({ on, onChange, label, hint }: { on: boolean; onChange: (
   )
 }
 
-// ————— Foglio a schermo intero che sale dal basso —————
-export function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+// ————— Foglio a schermo intero —————
+// Senza origin sale dal basso; con origin (il riquadro del capo toccato) si "espande" da lì.
+export function Sheet({ open, onClose, origin, children }: { open: boolean; onClose: () => void; origin?: DOMRect | null; children: ReactNode }) {
+  const last = useRef<DOMRect | null>(null)
+  if (origin) last.current = origin
+  const o = origin ?? last.current
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open, onClose])
+  const clip = o
+    ? `inset(${o.top}px ${Math.max(0, window.innerWidth - o.right)}px ${Math.max(0, window.innerHeight - o.bottom)}px ${o.left}px round 20px)`
+    : null
   return (
-    <AnimatePresence>
+    <AnimatePresence onExitComplete={() => (last.current = null)}>
       {open && (
         <motion.div
           className="fixed inset-0 z-40 flex flex-col bg-paper"
-          initial={{ y: '100%' }}
-          animate={{ y: 0 }}
-          exit={{ y: '100%' }}
-          transition={{ duration: 0.55, ease }}
+          initial={clip ? { clipPath: clip } : { y: '100%' }}
+          animate={clip ? { clipPath: 'inset(0px 0px 0px 0px round 0px)' } : { y: 0 }}
+          exit={clip ? { clipPath: clip, transition: { duration: 0.38, ease } } : { y: '100%', transition: { duration: 0.32, ease } }}
+          transition={clip ? { duration: 0.5, ease } : { type: 'spring', stiffness: 320, damping: 34 }}
         >
-          {children}
+          <motion.div
+            className="flex h-full flex-col"
+            initial={clip ? { opacity: 0 } : false}
+            animate={{ opacity: 1, transition: { duration: 0.3, delay: clip ? 0.12 : 0 } }}
+            exit={{ opacity: clip ? 0 : 1, transition: { duration: 0.15 } }}
+          >
+            {children}
+          </motion.div>
         </motion.div>
       )}
     </AnimatePresence>
@@ -143,14 +159,36 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 // ————— Titoli di pagina —————
-export function PageHeader({ kicker, title, right }: { kicker: string; title: ReactNode; right?: ReactNode }) {
+// Titolo grande che, scorrendo, lascia il posto a una barra compatta sfocata (come su iPhone)
+export function PageHeader({ kicker, title, compact, right }: { kicker: ReactNode; title: ReactNode; compact: string; right?: ReactNode }) {
+  const { scrollY } = useScroll()
+  const bigOpacity = useTransform(scrollY, [0, 80], [1, 0])
+  const bigY = useTransform(scrollY, [0, 80], [0, -10])
   return (
-    <header className="pt-safe px-6">
-      <div className="flex items-center justify-between pt-4">
-        <span className="eyebrow">{kicker}</span>
-        {right}
-      </div>
-      <h1 className="display mt-3 text-[52px]">{title}</h1>
-    </header>
+    <>
+      <CompactBar title={compact} />
+      <header className="pt-safe px-6">
+        <div className="flex items-center justify-between pt-4">
+          <span className="eyebrow">{kicker}</span>
+          {right}
+        </div>
+        <motion.h1 style={{ opacity: bigOpacity, y: bigY }} className="display mt-2 origin-left text-[46px]">
+          {title}
+        </motion.h1>
+      </header>
+    </>
+  )
+}
+
+export function CompactBar({ title }: { title: string }) {
+  const { scrollY } = useScroll()
+  const opacity = useTransform(scrollY, [60, 100], [0, 1])
+  return (
+    <motion.div
+      style={{ opacity, height: 'var(--top-bar)' }}
+      className="pt-safe pointer-events-none fixed inset-x-0 top-0 z-20 flex items-center justify-center border-b border-line/60 bg-paper/80 backdrop-blur-xl backdrop-saturate-150"
+    >
+      <span className="text-[16px] font-semibold tracking-[-0.01em]">{title}</span>
+    </motion.div>
   )
 }

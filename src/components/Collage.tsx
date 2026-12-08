@@ -40,9 +40,9 @@ function layout(slots: Slot[]): Partial<Record<Slot, Box>> {
 export function Collage({ picks, items, onTap, still = false }: { picks: Pick[]; items: Map<string, Item>; onTap?: (slot: Slot) => void; still?: boolean }) {
   const boxes = layout(picks.map((p) => p.slot))
   return (
-    <div className="relative aspect-[4/5] w-full overflow-hidden bg-card">
-      {/* trama di carta leggerissima */}
-      <div className="pointer-events-none absolute inset-0 opacity-[0.35] [background:radial-gradient(120%_80%_at_50%_0%,transparent_60%,var(--paper-2))]" />
+    <div className="relative aspect-[4/5] w-full overflow-hidden rounded-[28px] bg-stage">
+      {/* luce morbida dall'alto, come in uno studio fotografico */}
+      <div className="pointer-events-none absolute inset-0 [background:radial-gradient(90%_60%_at_50%_0%,rgba(255,255,255,0.75),transparent_70%)]" />
       <AnimatePresence>
         {picks.map((p, i) => {
           const it = items.get(p.itemId)
@@ -74,9 +74,30 @@ function Piece({ item, box, index, still, onTap }: { item: Item; box: Box; index
           src={url}
           alt=""
           draggable={false}
-          className={`max-h-full max-w-full object-contain ${item.cutout ? 'lift' : 'rounded-[2px] shadow-[var(--shadow)]'}`}
+          className={`max-h-full max-w-full object-contain ${item.cutout ? 'lift' : 'rounded-[14px] shadow-[var(--shadow)]'}`}
         />
       )}
     </Tag>
+  )
+}
+
+/** Mentre compongo: le sagome dei capi che si riempiono */
+export function CollageSkeleton() {
+  const boxes = layout(['maglia', 'top', 'sotto', 'scarpe'])
+  return (
+    <div className="relative aspect-[4/5] w-full overflow-hidden rounded-[28px] bg-stage">
+      {Object.values(boxes).map((b, i) =>
+        b ? (
+          <motion.div
+            key={i}
+            className="shimmer absolute rounded-[18px]"
+            style={{ left: `${b.l + 4}%`, top: `${b.t + 3}%`, width: `${b.w - 8}%`, height: `${b.h - 6}%`, rotate: b.r, zIndex: b.z }}
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.4, delay: i * 0.08 }}
+          />
+        ) : null,
+      )}
+    </div>
   )
 }

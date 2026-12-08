@@ -25,7 +25,10 @@ export function Diary() {
   const items = useLiveQuery(() => db.items.toArray(), [])
   const byId = useMemo(() => new Map((items ?? []).map((i) => [i.id, i])), [items])
   const [openId, setOpenId] = useState<string | null>(null)
+  const [from, setFrom] = useState<DOMRect | null>(null)
+  const [isOpen, setIsOpen] = useState(false)
   const open = outfits?.find((o) => o.id === openId)
+  const close = () => setIsOpen(false)
 
   // Raggruppati per mese
   const months = useMemo(() => {
@@ -38,8 +41,9 @@ export function Diary() {
   }, [outfits])
 
   return (
-    <div className="pb-32">
+    <div style={{ paddingBottom: 'calc(var(--nav-space) + 40px)' }}>
       <PageHeader
+        compact="Diario"
         kicker={outfits ? `${outfits.length} ${outfits.length === 1 ? 'look indossato' : 'look indossati'}` : '—'}
         title={
           <>
@@ -60,37 +64,42 @@ export function Diary() {
       {months.map(([month, list]) => (
         <section key={month} className="mt-8">
           <div className="flex items-baseline justify-between px-6">
-            <h2 className="font-serif text-[24px] capitalize">
+            <h2 className="font-serif text-[28px] capitalize">
               {new Date(month + '-15').toLocaleDateString('it-IT', { month: 'long', year: 'numeric' })}
             </h2>
             <span className="eyebrow">{list.length} look</span>
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-x-3 gap-y-6 px-4">
+          <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-5 px-4">
             {list.map((o, i) => (
               <motion.button
                 key={o.id}
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5, ease, delay: Math.min(i, 8) * 0.04 }}
-                onClick={() => setOpenId(o.id)}
-                className="text-left active:scale-[0.98]"
+                whileTap={{ scale: 0.97 }}
+                onClick={(e) => {
+                  setFrom((e.currentTarget.firstElementChild as HTMLElement).getBoundingClientRect())
+                  setOpenId(o.id)
+                  setIsOpen(true)
+                }}
+                className="text-left"
               >
                 <div className="pointer-events-none">
                   <Collage picks={picksOf(o, byId)} items={byId} still />
                 </div>
-                <div className="mt-2 flex items-center justify-between px-0.5">
-                  <span className="font-serif text-[16px] capitalize">{dayLabel(o.date)}</span>
+                <div className="mt-2 flex items-center justify-between px-1">
+                  <span className="text-[14px] font-medium capitalize">{dayLabel(o.date)}</span>
                   {o.rating > 0 && <Heart size={12} strokeWidth={1.5} className="fill-accent text-accent" />}
                 </div>
-                <div className="eyebrow mt-0.5 px-0.5 !tracking-[0.14em]">{lookLabel(o.occasion)}</div>
+                <div className="mt-0.5 px-1 text-[12px] text-muted">{lookLabel(o.occasion)}</div>
               </motion.button>
             ))}
           </div>
         </section>
       ))}
 
-      <Sheet open={!!open} onClose={() => setOpenId(null)}>
-        {open && <Detail entry={open} items={byId} onClose={() => setOpenId(null)} />}
+      <Sheet open={isOpen && !!open} onClose={close} origin={isOpen ? from : null}>
+        {open && <Detail entry={open} items={byId} onClose={close} />}
       </Sheet>
     </div>
   )
@@ -146,7 +155,7 @@ function Detail({ entry, items, onClose }: { entry: OutfitEntry; items: Map<stri
         <button onClick={onClose} className="flex h-11 w-11 items-center justify-center" aria-label="Chiudi">
           <X size={22} strokeWidth={1.25} />
         </button>
-        <span className="eyebrow capitalize">
+        <span className="text-[16px] font-semibold capitalize">
           {new Date(entry.date + 'T12:00').toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })}
         </span>
         <button onClick={remove} className="flex h-11 w-11 items-center justify-center text-accent" aria-label="Togli dal diario">
@@ -174,21 +183,21 @@ function Detail({ entry, items, onClose }: { entry: OutfitEntry; items: Map<stri
               <RateBtn on={entry.rating > 0} onClick={() => rate(1)} label="Mi piace"><ThumbsUp size={17} strokeWidth={1.4} /></RateBtn>
             </div>
           </div>
-          {entry.reason && <p className="mt-3 font-serif text-[19px] italic leading-snug">“{entry.reason}”</p>}
+          {entry.reason && <p className="mt-3 font-serif text-[22px] italic leading-snug">“{entry.reason}”</p>}
 
-          <ol className="mt-6 border-t border-line">
+          <ol className="mt-6 space-y-2">
             {picks.map((p) => {
               const it = items.get(p.itemId)!
               return (
-                <li key={p.itemId} className="flex items-center gap-4 border-b border-line py-3">
-                  <div className={`h-14 w-12 shrink-0 overflow-hidden ${it.cutout ? '' : 'bg-paper-2'}`}>
+                <li key={p.itemId} className="flex items-center gap-3.5 rounded-[22px] bg-paper-2 p-2 pr-4">
+                  <div className="h-14 w-14 shrink-0 overflow-hidden rounded-2xl bg-paper">
                     <BlobImg blob={it.thumb} className={`h-full w-full ${it.cutout ? 'object-contain' : 'object-cover'}`} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="eyebrow">{categoryLabel(it.category)}</div>
-                    <div className="truncate font-serif text-[17px]">{itemTitle(it)}</div>
+                    <div className="text-[12px] text-muted">{categoryLabel(it.category)}</div>
+                    <div className="truncate text-[15.5px] font-medium">{itemTitle(it)}</div>
                   </div>
-                  {it.status !== 'pulito' && <span className="text-[11px] uppercase tracking-[0.12em] text-muted">da lavare</span>}
+                  {it.status !== 'pulito' && <span className="text-[12px] text-muted">da lavare</span>}
                 </li>
               )
             })}

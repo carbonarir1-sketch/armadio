@@ -1,14 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Check, CloudRain, LocateFixed, MapPin, Plus, RefreshCw, Sparkles, ThumbsDown, ThumbsUp, WashingMachine, Wind, X } from 'lucide-react'
-import { AnimatePresence, motion } from 'motion/react'
+import { ArrowLeft, ArrowRight, Check, CloudRain, Heart, LocateFixed, MapPin, Plus, RefreshCw, Sparkles, ThumbsDown, ThumbsUp, WashingMachine, Wind, X } from 'lucide-react'
+import { AnimatePresence, motion, useMotionValue, useTransform } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { db, todayISO, uid, type Item, type OutfitEntry, type WeatherSnapshot } from '../db/db'
 import { CATEGORIES, LOOKS, categoryLabel, colorById, lookById, type Category, type Look } from '../lib/constants'
 import { MOODS, MOOD_CLASH, SLOT_LABEL, generateRules, slotOf, swapRules, type OutfitResult, type Slot } from '../lib/outfit'
 import { useSetting } from '../lib/settings'
 import { cachedWeather, fetchWeather, getPosition, isRainy, isWindy, searchCity, weatherLabel, type Place } from '../lib/weather'
-import { Collage } from '../components/Collage'
-import { BlobImg, Chip, Sheet, ease, useToast } from '../components/ui'
+import { Collage, CollageSkeleton } from '../components/Collage'
+import { BlobImg, Chip, PageHeader, Sheet, ease, spring, useToast } from '../components/ui'
 
 type WState = 'idle' | 'loading' | 'ok' | 'error'
 
@@ -60,6 +60,10 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
   const [seen, setSeen] = useState<Record<string, Set<string>>>({})
   const [picker, setPicker] = useState(false)
   const resultRef = useRef<HTMLDivElement>(null)
+  // Il "mazzo": ogni nuovo outfit è una nuova card; lo scambio di un capo no
+  const [deckKey, setDeckKey] = useState(0)
+  const dragging = useRef(false)
+  const [likeBurst, setLikeBurst] = useState(0)
 
   const today = todayISO()
   const clean = useMemo(() => (items ?? []).filter((i) => i.status === 'pulito' && !i.draft), [items])
@@ -104,27 +108,37 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
     setWashed(false)
   }
 
-  async function generate() {
+  /** Porta la card in alto, appena sotto la barra: così si vede tutta sopra i pulsanti */
+  function bringIntoView() {
+    requestAnimationFrame(() => {
+      const el = resultRef.current
+      if (el && el.getBoundingClientRect().top > window.innerHeight * 0.25) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
+
+  /** fast = sfoglio la card (niente attesa); altrimenti mostro le sagome che si riempiono */
+  async function generate(fast = false) {
     if (!clean.length && !anchor) return toast('Nessun capo pulito nell’armadio')
     setBusy(true)
     setSeen({})
     try {
-      await new Promise((r) => setTimeout(r, 350)) // piccola pausa: la transizione respira
+      if (!fast) {
+        if (result) setResult(null)
+        bringIntoView() // le sagome compaiono già dove arriverà la card
+        await new Promise((r) => setTimeout(r, 650))
+      }
       const r = generateRules({ ...input, items: clean.filter((i) => i.id !== anchor?.id), recent: readRecent() }, today)
       pushRecent(r.picks.map((p) => p.itemId))
       newOutfit(r)
-      // Porta l'outfit in vista se è sotto la piega
-      requestAnimationFrame(() => {
-        const el = resultRef.current
-        if (el && el.getBoundingClientRect().top > window.innerHeight * 0.55) el.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      })
+      setDeckKey((k) => k + 1)
+      if (!fast) bringIntoView()
     } finally {
       setBusy(false)
     }
   }
 
   function swap(slot: Slot) {
-    if (!result) return
+    if (!result || dragging.current) return
     // Cambiare il capo di partenza vuol dire lasciarlo andare
     if (anchor && slotOf(anchor.category) === slot) onAnchor(null)
     const cur = result.picks.find((p) => p.slot === slot)?.itemId
@@ -159,6 +173,13 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
     await db.outfits.put(entry)
   }
 
+  async function like() {
+    setLikeBurst((n) => n + 1)
+    if (rating === 1) return
+    setRating(1)
+    await saveEntry({ rating: 1 })
+  }
+
   async function rate(v: 1 | -1) {
     const nv = rating === v ? 0 : v
     setRating(nv)
@@ -186,37 +207,41 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
   }
 
   const learned = (history ?? []).filter((h) => h.rating !== 0).length
-  const dateLabel = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })
+  const dateLabel = cap(new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }))
+  const lookLabel = LOOKS.find((l) => l.id === occasion)?.label
 
   return (
-    <div className="pb-48">
-      <header className="pt-safe px-6">
-        <div className="flex items-center justify-between pt-4">
-          <span className="eyebrow">{dateLabel}</span>
-          {learned > 0 && (
+    <div style={{ paddingBottom: 'calc(var(--nav-space) + 96px)' }}>
+      <PageHeader
+        compact="Stylist"
+        kicker={dateLabel}
+        right={
+          learned > 0 && (
             <span className="eyebrow flex items-center gap-1.5">
               <span className="h-1.5 w-1.5 rounded-full bg-accent" />
               Gusti da {learned} {learned === 1 ? 'voto' : 'voti'}
             </span>
-          )}
-        </div>
-        <h1 className="display mt-2 text-[40px]">
-          Cosa <em className="italic">indosso</em> oggi?
-        </h1>
-      </header>
+          )
+        }
+        title={
+          <>
+            Cosa <em className="italic">indosso</em> oggi?
+          </>
+        }
+      />
 
       {/* Meteo in una riga */}
-      <section className="mx-6 mt-5 border-y border-line py-3">
+      <section className="panel mx-4 mt-4 px-4 py-3">
         <div className="flex items-center gap-3">
           {weather ? (
             <div className="flex shrink-0 items-baseline gap-1.5">
-              <span className="display text-[28px]">{weather.tMax}°</span>
-              <span className="font-serif text-[16px] text-muted">{weather.tMin}°</span>
+              <span className="display text-[30px]">{weather.tMax}°</span>
+              <span className="font-serif text-[18px] text-muted">{weather.tMin}°</span>
             </div>
           ) : wState === 'error' ? null : (
-            <div className="shimmer h-7 w-16 shrink-0" />
+            <div className="shimmer h-7 w-16 shrink-0 rounded-lg" />
           )}
-          <div className="min-w-0 flex-1 text-[12.5px] leading-tight text-ink-2">
+          <div className="min-w-0 flex-1 text-[13px] leading-tight text-ink-2">
             <div className="truncate">{weather ? weatherLabel(weather.code) : wState === 'error' ? 'Meteo non disponibile' : 'Leggo il meteo…'}</div>
             {weather && (isRainy(weather) || isWindy(weather) || weather.precipProb >= 20) && (
               <div className="mt-0.5 flex items-center gap-2.5 text-muted">
@@ -231,14 +256,12 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
               </div>
             )}
           </div>
-          <button onClick={() => setCityOpen((v) => !v)} className="flex shrink-0 items-center gap-1 text-[12px] text-muted">
-            <MapPin size={12} strokeWidth={1.5} />
-            <span className="max-w-[110px] truncate underline underline-offset-4">
-              {place?.name ?? weather?.place ?? (wState === 'error' ? 'Scegli città' : 'Qui')}
-            </span>
+          <button onClick={() => setCityOpen((v) => !v)} className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-paper px-3 text-[12.5px] text-ink-2">
+            <MapPin size={13} strokeWidth={1.6} />
+            <span className="max-w-[100px] truncate">{place?.name ?? weather?.place ?? (wState === 'error' ? 'Scegli città' : 'Qui')}</span>
           </button>
         </div>
-        {!weather && wState === 'error' && <p className="mt-1.5 text-[11.5px] text-muted">{wError}</p>}
+        {!weather && wState === 'error' && <p className="mt-1.5 text-[12px] text-muted">{wError}</p>}
         <AnimatePresence initial={false}>
           {cityOpen && (
             <CityPicker
@@ -259,36 +282,36 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
 
       {/* Look, mood e capo di partenza */}
       <section className="mt-5">
-        <div className="eyebrow px-6">Che look?</div>
-        <div className="no-scrollbar mt-2.5 flex gap-2 overflow-x-auto px-6">
+        <div className="eyebrow px-5">Che look?</div>
+        <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto px-4">
           {LOOKS.map((o) => (
             <Chip key={o.id} on={occasion === o.id} onClick={() => setOccasion(o.id)}>{o.label}</Chip>
           ))}
         </div>
-        <div className="eyebrow mt-4 px-6">Mood <span className="normal-case tracking-normal">· facoltativo</span></div>
-        <div className="no-scrollbar mt-2.5 flex gap-2 overflow-x-auto px-6">
+        <div className="eyebrow mt-4 px-5">Mood <span className="font-normal">· facoltativo</span></div>
+        <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto px-4">
           {MOODS.map((m) => (
-            <Chip key={m.id} on={moods.includes(m.id)} onClick={() => toggleMood(m.id)} className="!h-8 !text-[12.5px]">{m.label}</Chip>
+            <Chip key={m.id} on={moods.includes(m.id)} onClick={() => toggleMood(m.id)} className="!h-8 !px-3.5 !text-[13px]">{m.label}</Chip>
           ))}
         </div>
-        <div className="mt-4 px-6">
+        <div className="mt-4 px-4">
           {anchor ? (
-            <div className="flex items-center gap-3 rounded-full border border-ink py-1 pl-1 pr-2">
-              <div className={`h-9 w-9 shrink-0 overflow-hidden rounded-full ${anchor.cutout ? 'bg-card' : 'bg-paper-2'}`}>
+            <div className="flex items-center gap-3 rounded-full bg-ink py-1 pl-1 pr-1.5 text-paper">
+              <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full bg-paper">
                 <BlobImg blob={anchor.thumb} className={`h-full w-full ${anchor.cutout ? 'object-contain p-1' : 'object-cover'}`} />
               </div>
               <div className="min-w-0 flex-1">
-                <div className="eyebrow !text-[9.5px]">Parto da</div>
-                <div className="truncate text-[13.5px]">{itemTitle(anchor)}</div>
+                <div className="text-[11px] text-paper/60">Parto da</div>
+                <div className="truncate text-[14px] font-medium">{itemTitle(anchor)}</div>
               </div>
-              <button onClick={() => onAnchor(null)} className="flex h-8 w-8 items-center justify-center rounded-full" aria-label="Togli il capo di partenza">
-                <X size={16} strokeWidth={1.5} />
+              <button onClick={() => onAnchor(null)} className="flex h-9 w-9 items-center justify-center rounded-full bg-paper/15" aria-label="Togli il capo di partenza">
+                <X size={16} strokeWidth={1.6} />
               </button>
             </div>
           ) : (
-            <button onClick={() => setPicker(true)} className="flex items-center gap-2 text-[13px] text-ink-2">
-              <span className="flex h-7 w-7 items-center justify-center rounded-full border border-dashed border-ink-2/50">
-                <Plus size={14} strokeWidth={1.5} />
+            <button onClick={() => setPicker(true)} className="flex h-11 w-full items-center gap-2.5 rounded-full bg-paper-2 pl-1.5 pr-4 text-[14px] text-ink-2">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-paper">
+                <Plus size={15} strokeWidth={1.6} />
               </span>
               Parti da un capo che vuoi mettere
             </button>
@@ -296,92 +319,134 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
         </div>
       </section>
 
-      {/* Risultato */}
-      <div ref={resultRef} className="scroll-mt-4" />
-      <AnimatePresence mode="wait">
-        {result && (
-          <motion.section
-            key="result"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.6, ease }}
-            className="mt-6"
-          >
-            <div className="px-3">
-              <Collage picks={result.picks} items={byId} onTap={swap} />
-            </div>
-
-            <div className="px-6">
-              <div className="mt-6 flex items-center justify-between">
-                <span className="eyebrow">Nota dello stylist</span>
-                <div className="flex items-center gap-1">
-                  <IconBtn on={rating < 0} onClick={() => rate(-1)} label="Non mi piace"><ThumbsDown size={18} strokeWidth={1.4} /></IconBtn>
-                  <IconBtn on={rating > 0} onClick={() => rate(1)} label="Mi piace"><ThumbsUp size={18} strokeWidth={1.4} /></IconBtn>
+      {/* Risultato: una card da sfogliare */}
+      <div ref={resultRef} className="scroll-mt-[calc(var(--top-bar)+8px)]" />
+      {busy && !result && (
+        <div className="mt-6 px-4">
+          <CollageSkeleton />
+        </div>
+      )}
+      {result && (
+        // overflow-x-clip: la card trascinata fuori dallo schermo non deve allargare la pagina
+        <section className="mt-6 overflow-x-clip">
+          <div className="relative grid px-4 [&>*]:col-start-1 [&>*]:row-start-1">
+            {/* Le card "dietro": si capisce che ce ne sono altre */}
+            <div className="translate-y-3 scale-[0.94] rounded-[28px] bg-stage/70" />
+            <AnimatePresence initial={false}>
+              <SwipeCard
+                key={deckKey}
+                dragging={dragging}
+                onNext={() => generate(true)}
+                onLike={like}
+              >
+                <Collage picks={result.picks} items={byId} onTap={swap} />
+                <div className="pointer-events-none absolute left-3 top-3 flex gap-1.5">
+                  <span className="rounded-full bg-paper/85 px-3 py-1 text-[12px] font-medium backdrop-blur">{lookLabel}</span>
+                  {weather && <span className="rounded-full bg-paper/85 px-3 py-1 text-[12px] backdrop-blur">{weather.tMin}°–{weather.tMax}°</span>}
                 </div>
-              </div>
-              <p className="mt-3 font-serif text-[21px] italic leading-snug">“{result.reason}”</p>
-              {result.missing.length > 0 && (
-                <p className="mt-3 text-[12.5px] text-muted">
-                  Manca qualcosa di pulito per: {result.missing.map((s) => SLOT_LABEL[s].toLowerCase()).join(', ')}.
-                </p>
+              </SwipeCard>
+            </AnimatePresence>
+            {/* Cuore che pulsa quando ti piace */}
+            <AnimatePresence>
+              {likeBurst > 0 && (
+                <motion.div
+                  key={likeBurst}
+                  initial={{ scale: 0.4, opacity: 0 }}
+                  animate={{ scale: [0.4, 1.15, 1], opacity: [0, 1, 1] }}
+                  exit={{ scale: 1.3, opacity: 0 }}
+                  transition={{ duration: 0.45 }}
+                  onAnimationComplete={() => setTimeout(() => setLikeBurst(0), 350)}
+                  className="pointer-events-none !absolute inset-0 z-10 flex items-center justify-center"
+                >
+                  <Heart size={84} strokeWidth={1.2} className="fill-accent text-accent drop-shadow-xl" />
+                </motion.div>
               )}
+            </AnimatePresence>
+          </div>
 
-              {/* Elenco capi con "cambia" */}
-              <ol className="mt-7 border-t border-line">
-                {result.picks.map((p, i) => {
-                  const it = byId.get(p.itemId)
-                  if (!it) return null
-                  return <PickRow key={p.slot} n={i + 1} item={it} slot={p.slot} pinned={it.id === anchor?.id} onSwap={() => swap(p.slot)} />
-                })}
-              </ol>
+          <div className="px-5">
+            <div className="mt-4 flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-[12px] text-muted">
+                <ArrowLeft size={13} strokeWidth={1.5} /> prossimo · mi piace <ArrowRight size={13} strokeWidth={1.5} />
+              </span>
+              <div className="flex items-center gap-1">
+                <IconBtn on={rating < 0} onClick={() => rate(-1)} label="Non mi piace"><ThumbsDown size={18} strokeWidth={1.4} /></IconBtn>
+                <IconBtn on={rating > 0} onClick={() => rate(1)} label="Mi piace"><ThumbsUp size={18} strokeWidth={1.4} /></IconBtn>
+              </div>
+            </div>
+            <p className="mt-3 font-serif text-[23px] italic leading-snug">“{result.reason}”</p>
+            {result.missing.length > 0 && (
+              <p className="mt-3 text-[13px] text-muted">
+                Manca qualcosa di pulito per: {result.missing.map((s) => SLOT_LABEL[s].toLowerCase()).join(', ')}.
+              </p>
+            )}
 
-              <button onClick={wearToday} disabled={worn} className={`mt-7 w-full ${worn ? 'btn-ghost' : 'btn-accent'}`}>
+            {/* Elenco capi con "cambia" */}
+            <ol className="mt-6 space-y-2">
+              {result.picks.map((p) => {
+                const it = byId.get(p.itemId)
+                if (!it) return null
+                return <PickRow key={p.slot} item={it} slot={p.slot} pinned={it.id === anchor?.id} onSwap={() => swap(p.slot)} />
+              })}
+            </ol>
+
+            <AnimatePresence initial={false}>
+              {worn && (
+                <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} transition={{ duration: 0.5, ease }} className="overflow-hidden">
+                  <Laundry items={result.picks.map((p) => byId.get(p.itemId)).filter((x): x is Item => !!x)} done={washed} onWash={wash} />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </section>
+      )}
+
+      {!result && !busy && items && clean.length === 0 && (
+        <p className="mx-6 mt-10 font-serif text-[21px] italic text-muted">
+          {items.length ? 'Tutto in lavatrice? Segna qualche capo come pulito.' : 'Aggiungi qualche capo nell’armadio e torno a vestirti.'}
+        </p>
+      )}
+
+      {/* Azioni fisse in basso, a portata di pollice */}
+      <div
+        className="fixed inset-x-0 z-20 bg-gradient-to-t from-paper via-paper/90 to-transparent px-4 pb-3 pt-8"
+        style={{ bottom: 'var(--nav-space)' }}
+      >
+        <div className="mx-auto flex max-w-lg gap-2.5">
+          {!result ? (
+            <button className="btn-ink flex-1" onClick={() => generate()} disabled={busy}>
+              {busy ? (
+                <motion.span animate={{ opacity: [0.4, 1, 0.4] }} transition={{ repeat: Infinity, duration: 1.4 }}>
+                  Compongo il look…
+                </motion.span>
+              ) : (
+                <>
+                  <Sparkles size={16} strokeWidth={1.6} /> Crea il look
+                </>
+              )}
+            </button>
+          ) : (
+            <>
+              <motion.button
+                whileTap={{ scale: 0.88, rotate: -120 }}
+                transition={spring}
+                onClick={() => generate(true)}
+                aria-label="Un altro outfit"
+                className="btn-ghost !w-[52px] !px-0"
+              >
+                <RefreshCw size={18} strokeWidth={1.6} />
+              </motion.button>
+              <button onClick={wearToday} disabled={worn} className={`flex-1 ${worn ? 'btn-ghost !opacity-100' : 'btn-accent'}`}>
                 {worn ? (
                   <>
-                    <Check size={16} strokeWidth={1.75} /> Nel diario di oggi
+                    <Check size={17} strokeWidth={1.8} /> Nel diario di oggi
                   </>
                 ) : (
                   'Lo metto oggi'
                 )}
               </button>
-
-              <AnimatePresence initial={false}>
-                {worn && (
-                  <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} transition={{ duration: 0.5, ease }} className="overflow-hidden">
-                    <Laundry items={result.picks.map((p) => byId.get(p.itemId)).filter((x): x is Item => !!x)} done={washed} onWash={wash} />
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          </motion.section>
-        )}
-      </AnimatePresence>
-
-      {!result && items && clean.length === 0 && (
-        <p className="mx-6 mt-10 font-serif text-[19px] italic text-muted">
-          {items.length ? 'Tutto in lavatrice? Segna qualche capo come pulito.' : 'Aggiungi qualche capo nell’armadio e torno a vestirti.'}
-        </p>
-      )}
-
-      {/* CTA fissa in basso, a portata di pollice */}
-      <div className="fixed inset-x-0 bottom-[calc(56px+max(env(safe-area-inset-bottom),10px))] z-20 bg-gradient-to-t from-paper via-paper/90 to-transparent px-6 pb-3 pt-6">
-        <div className="mx-auto max-w-lg">
-        <button className="btn-ink w-full" onClick={generate} disabled={busy}>
-          {busy ? (
-            <motion.span animate={{ opacity: [0.4, 1, 0.4] }} transition={{ repeat: Infinity, duration: 1.4 }}>
-              Compongo…
-            </motion.span>
-          ) : result ? (
-            <>
-              <RefreshCw size={15} strokeWidth={1.5} /> Rigenera tutto
-            </>
-          ) : (
-            <>
-              <Sparkles size={15} strokeWidth={1.5} /> Crea il look
             </>
           )}
-        </button>
         </div>
       </div>
 
@@ -401,6 +466,7 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
   )
 }
 
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 const itemTitle = (it: Item) => it.name || `${categoryLabel(it.category)} ${colorById(it.colorPrimary)?.label.toLowerCase() ?? ''}`
 
 /** A fine giornata: cosa va in lavatrice (la maglia a contatto con la pelle è già selezionata) */
@@ -409,7 +475,7 @@ function Laundry({ items, done, onWash }: { items: Item[]; done: boolean; onWash
   const [sel, setSel] = useState<string[]>(() => washable.filter((i) => i.category === 'top').map((i) => i.id))
   if (!washable.length) return null
   return (
-    <div className="mt-6 border-t border-line pt-5">
+    <div className="panel mt-5 p-5">
       <div className="flex items-center gap-2">
         <WashingMachine size={16} strokeWidth={1.4} className="text-ink-2" />
         <span className="eyebrow">A fine giornata</span>
@@ -459,10 +525,10 @@ function AnchorPicker({ items, onClose, onPick }: { items: Item[]; onClose: () =
         <div className="grid grid-cols-3 gap-x-2.5 gap-y-5">
           {list.map((it) => (
             <button key={it.id} onClick={() => onPick(it.id)} className="text-left">
-              <div className={`relative aspect-[4/5] overflow-hidden rounded-[2px] ${it.cutout ? 'bg-card' : 'bg-paper-2'}`}>
+              <div className={`relative aspect-[4/5] overflow-hidden rounded-2xl ${it.cutout ? 'bg-card' : 'bg-paper-2'}`}>
                 <BlobImg blob={it.thumb} className={`h-full w-full ${it.cutout ? 'lift object-contain p-3' : 'object-cover'} ${it.status !== 'pulito' ? 'opacity-45' : ''}`} />
                 {it.status !== 'pulito' && (
-                  <span className="absolute left-1.5 top-1.5 rounded-full bg-paper/90 px-2 py-0.5 text-[9px] uppercase tracking-[0.12em] text-ink-2">Da lavare</span>
+                  <span className="absolute bottom-1.5 left-1.5 rounded-full bg-paper/90 px-2 py-0.5 text-[10.5px] font-medium text-ink-2">Da lavare</span>
                 )}
               </div>
               <div className="mt-1.5 truncate text-[12px] text-ink-2">{itemTitle(it)}</div>
@@ -475,28 +541,65 @@ function AnchorPicker({ items, onClose, onPick }: { items: Item[]; onClose: () =
   )
 }
 
-function PickRow({ n, item, slot, pinned, onSwap }: { n: number; item: Item; slot: Slot; pinned?: boolean; onSwap: () => void }) {
+function PickRow({ item, slot, pinned, onSwap }: { item: Item; slot: Slot; pinned?: boolean; onSwap: () => void }) {
   return (
-    <motion.li layout className="flex items-center gap-4 border-b border-line py-3">
-      <span className="w-5 font-serif text-[13px] text-muted">{String(n).padStart(2, '0')}</span>
-      <div className={`h-14 w-12 shrink-0 overflow-hidden ${item.cutout ? '' : 'bg-paper-2'}`}>
-        <BlobImg blob={item.thumb} className={`h-full w-full ${item.cutout ? 'object-contain' : 'object-cover'}`} />
+    <motion.li layout transition={spring} className="flex items-center gap-3.5 rounded-[22px] bg-paper-2 p-2 pr-2.5">
+      <div className={`h-14 w-14 shrink-0 overflow-hidden rounded-2xl ${item.cutout ? 'bg-paper' : 'bg-paper'}`}>
+        <BlobImg blob={item.thumb} className={`h-full w-full ${item.cutout ? 'object-contain p-1.5' : 'object-cover'}`} />
       </div>
       <div className="min-w-0 flex-1">
-        <div className="eyebrow">{SLOT_LABEL[slot]}{pinned && <span className="text-accent"> · scelto da te</span>}</div>
-        <div className="truncate font-serif text-[17px]">
-          {itemTitle(item)}
+        <div className="text-[12px] text-muted">
+          {SLOT_LABEL[slot]}
+          {pinned && <span className="text-accent"> · scelto da te</span>}
         </div>
+        <div className="truncate text-[15.5px] font-medium">{itemTitle(item)}</div>
       </div>
       <motion.button
-        whileTap={{ scale: 0.88, rotate: -90 }}
+        whileTap={{ scale: 0.85, rotate: -90 }}
+        transition={spring}
         onClick={onSwap}
         aria-label={`Cambia ${SLOT_LABEL[slot].toLowerCase()}`}
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line"
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-paper"
       >
-        <RefreshCw size={15} strokeWidth={1.4} />
+        <RefreshCw size={15} strokeWidth={1.5} />
       </motion.button>
     </motion.li>
+  )
+}
+
+/** Card da trascinare: a sinistra il prossimo outfit, a destra "mi piace" */
+function SwipeCard({ children, onNext, onLike, dragging }: { children: React.ReactNode; onNext: () => void; onLike: () => void; dragging: React.MutableRefObject<boolean> }) {
+  const x = useMotionValue(0)
+  const rotate = useTransform(x, [-240, 240], [-9, 9])
+  const nextOpacity = useTransform(x, [-110, -25], [1, 0])
+  const likeOpacity = useTransform(x, [25, 110], [0, 1])
+  return (
+    <motion.div
+      drag="x"
+      dragSnapToOrigin
+      dragElastic={0.85}
+      dragTransition={{ bounceStiffness: 420, bounceDamping: 32 }}
+      style={{ x, rotate }}
+      initial={{ scale: 0.93, y: 14, opacity: 0 }}
+      animate={{ scale: 1, y: 0, opacity: 1 }}
+      exit={{ x: -460, rotate: -16, opacity: 0, transition: { duration: 0.32, ease: [0.4, 0, 1, 1] } }}
+      transition={spring}
+      onDragStart={() => (dragging.current = true)}
+      onDragEnd={(_, info) => {
+        setTimeout(() => (dragging.current = false), 60)
+        if (info.offset.x < -110 || info.velocity.x < -650) onNext()
+        else if (info.offset.x > 110 || info.velocity.x > 650) onLike()
+      }}
+      className="relative cursor-grab touch-pan-y active:cursor-grabbing"
+    >
+      {children}
+      <motion.div style={{ opacity: nextOpacity }} className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 rounded-full bg-ink px-4 py-2 text-[14px] font-medium text-paper">
+        Prossimo →
+      </motion.div>
+      <motion.div style={{ opacity: likeOpacity }} className="pointer-events-none absolute left-4 top-1/2 flex -translate-y-1/2 items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-[14px] font-medium text-accent-ink">
+        <Heart size={15} strokeWidth={2} className="fill-current" /> Mi piace
+      </motion.div>
+    </motion.div>
   )
 }
 
