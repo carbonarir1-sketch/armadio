@@ -1,0 +1,56 @@
+{
+  "date": "2026-12-13T14:23:51.171Z",
+  "config": {
+    "sizes": [
+      20,
+      40,
+      60
+    ],
+    "seeds": [
+      11,
+      22,
+      33
+    ],
+    "sessions": 4,
+    "perSession": 5,
+    "scenarios": 20
+  },
+  "reports": [
+    {
+      "engine": "legacy",
+      "label": "Motore v1 (congelato, 12/12/2026)",
+      "outfits": 3600,
+      "violationRate": 0,
+      "violations": {},
+      "diversityTop5": 0.745,
+      "nearDuplicates": 2,
+      "coverage": 97.1,
+      "msPerOutfit": 4.27,
+      "formalityByLook": {
+        "casual": 1.84,
+        "smart": 2.48,
+        "elegante": 3.15,
+        "sportivo": 1.43
+      },
+      "oldStyleFlagRate": 0.4
+    },
+    {
+      "engine": "attuale",
+      "label": "Motore attuale (src/lib/outfit.ts)",
+      "outfits": 3600,
+      "violationRate": 0,
+      "violations": {},
+      "diversityTop5": 0.745,
+      "nearDuplicates": 2,
+      "coverage": 97.1,
+      "msPerOutfit": 4.63,
+      "formalityByLook": {
+        "casual": 1.84,
+        "smart": 2.48,
+        "elegante": 3.15,
+        "sportivo": 1.43
+      },
+      "oldStyleFlagRate": 0.4
+    }
+  ]
+}

@@ -3,9 +3,11 @@
 // esegue la stessa analisi nella pagina: più lenta per l'interfaccia, ma funziona.
 
 import { db } from '../db/db'
-import { ANALYSIS_VERSION, CLIP_MODEL_TAG, type CoreResult } from './clip-core'
+import { mergeAttributes } from './attributes'
+import { ANALYSIS_VERSION, CLIP_MODEL_TAG, type AnalysisHint, type CoreResult } from './clip-core'
+import type { GarmentAnalysis } from './profile'
 
-type Pending = { resolve: (r: CoreResult) => void; reject: (e: Error) => void; onProgress?: (r: number) => void; blob: Blob }
+type Pending = { resolve: (r: CoreResult) => void; reject: (e: Error) => void; onProgress?: (r: number) => void; blob: Blob; hint?: AnalysisHint }
 let worker: Worker | null | undefined
 let seq = 0
 const pending = new Map<number, Pending>()
@@ -28,7 +30,7 @@ function getWorker(): Worker | null {
       worker = null
       const left = [...pending.values()]
       pending.clear()
-      for (const p of left) inPage(p.blob, p.onProgress).then(p.resolve, p.reject)
+      for (const p of left) inPage(p.blob, p.onProgress, p.hint).then(p.resolve, p.reject)
     }
   } catch {
     worker = null
@@ -36,24 +38,33 @@ function getWorker(): Worker | null {
   return worker
 }
 
-async function inPage(blob: Blob, onProgress?: (r: number) => void): Promise<CoreResult> {
+async function inPage(blob: Blob, onProgress?: (r: number) => void, hint?: AnalysisHint): Promise<CoreResult> {
   const { analyzeCore } = await import('./clip-core')
-  return analyzeCore(blob, onProgress)
+  return analyzeCore(blob, onProgress, hint)
 }
 
-/** Impronta FashionCLIP + i 3 tipi più probabili */
-export function analyzeImage(blob: Blob, onProgress?: (r: number) => void): Promise<CoreResult> {
+/** Analisi completa di una foto: impronta, tipi probabili, palette, attributi, forma, punteggi */
+export function analyzeImage(blob: Blob, onProgress?: (r: number) => void, hint?: AnalysisHint): Promise<CoreResult> {
   const w = getWorker()
-  if (!w) return inPage(blob, onProgress)
+  if (!w) return inPage(blob, onProgress, hint)
   return new Promise((resolve, reject) => {
     const id = ++seq
-    pending.set(id, { resolve, reject, onProgress, blob })
-    w.postMessage({ id, blob })
+    pending.set(id, { resolve, reject, onProgress, blob, hint })
+    w.postMessage({ id, blob, hint })
   })
 }
 
-/** Salva l'impronta nel profilo del capo (senza toccare il resto del profilo) */
-export async function saveEmbedding(itemId: string, embedding: Float32Array) {
+/** Salva l'analisi nel profilo del capo. Le correzioni manuali degli attributi restano. */
+export async function saveProfile(itemId: string, embedding: Float32Array, analysis: GarmentAnalysis) {
   const prev = await db.profiles.get(itemId)
-  await db.profiles.put({ ...prev, itemId, embedding, model: CLIP_MODEL_TAG, analysisVersion: ANALYSIS_VERSION, updatedAt: Date.now() })
+  await db.profiles.put({
+    ...prev,
+    itemId,
+    embedding,
+    model: CLIP_MODEL_TAG,
+    analysisVersion: ANALYSIS_VERSION,
+    updatedAt: Date.now(),
+    ...analysis,
+    attributes: mergeAttributes(prev?.attributes, analysis.attributes),
+  })
 }

@@ -36,7 +36,11 @@ docs/           progetto, roadmap, decisioni, risultati dei benchmark
 ## Dati
 - **`items`:** i capi (foto come Blob).
 - **`outfits`:** proposte votate e diario.
-- **`profiles`:** per ogni capo, impronta `Float32Array(512)`, modello, `analysisVersion` e, dalla fase 2, attributi con sicurezza e fonte.
+- **`profiles`:** per ogni capo:
+  - impronta `Float32Array(512)`, modello, `analysisVersion` (2) e `basis` (categoria e tipo analizzati);
+  - palette, `colorStats`, `silhouette`;
+  - attributi con sicurezza e fonte (le correzioni "manuale" non si sovrascrivono);
+  - stili e punteggi.
 - **`feedback`:** eventi di apprendimento (fase 4).
 - **`meta`:** stato e versioni.
 - **localStorage:** impostazioni e scelte dell'interfaccia (occasione, tono, fascia, previsione salvata).

@@ -9,6 +9,7 @@ import { Stylist } from './pages/Stylist'
 import { Wardrobe } from './pages/Wardrobe'
 import { requestPersistence } from './db/db'
 import { runBatch } from './lib/batch'
+import { runReanalysis } from './intelligence/reanalyze'
 import { cleanupLegacySettings } from './lib/settings'
 
 type Editor = { mode: 'new' } | { mode: 'edit'; id: string; from?: DOMRect } | null
@@ -29,7 +30,10 @@ export default function App() {
   useEffect(() => {
     requestPersistence()
     runBatch() // riprende eventuali foto rimaste in coda
+    // Aggiorna in background i profili dei capi (impronte, palette, attributi): dopo un attimo, per non rallentare l'avvio
+    const t = setTimeout(() => runReanalysis(), 4000)
     cleanupLegacySettings() // via la vecchia chiave API e le impostazioni non più usate
+    return () => clearTimeout(t)
   }, [])
 
   const go = (t: Tab) => {

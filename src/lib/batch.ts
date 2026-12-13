@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { db, uid, type Item } from '../db/db'
 import { guessColor, removeBackgroundLocal, resizeBlob } from './image'
 import { CONFIDENT, analyzeGarment, autoName } from './recognize'
-import { saveEmbedding } from '../intelligence/clip'
+import { saveProfile } from '../intelligence/clip'
 
 // ————— Aggiunta multipla —————
 // Ogni foto diventa subito una bozza salvata nel database (così non si perde nulla
@@ -107,8 +107,8 @@ async function processOne(it: Item) {
   // Riconoscimento del tipo, sul telefono
   set({ label: 'Riconosco il tipo di capo…', ratio: 0 })
   try {
-    const { guesses, embedding } = await analyzeGarment(cut ?? src, (r) => set({ label: 'Scarico il modello dei capi (solo la prima volta)…', ratio: r }))
-    if (await db.items.get(it.id)) await saveEmbedding(it.id, embedding)
+    const { guesses, embedding, analysis } = await analyzeGarment(cut ?? src, (r) => set({ label: 'Scarico il modello dei capi (solo la prima volta)…', ratio: r }))
+    if (await db.items.get(it.id)) await saveProfile(it.id, embedding, analysis)
     const best = guesses[0]
     if (best) {
       const t = best.type

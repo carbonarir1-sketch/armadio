@@ -7,6 +7,7 @@ import { useMemo, useRef, useState } from 'react'
 import { db, type Item } from '../db/db'
 import { CATEGORIES, COLORS, STATUSES, categoryLabel, colorById, statusLabel, type Category, type Status } from '../lib/constants'
 import { resolveType } from '../lib/garments'
+import { useReanalysis } from '../intelligence/reanalyze'
 import { BlobImg, Chip, ColorDot, PageHeader, ease, spring, useToast } from '../components/ui'
 
 export function Wardrobe({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: string, from?: DOMRect) => void }) {
@@ -67,6 +68,7 @@ export function Wardrobe({ onAdd, onOpen }: { onAdd: () => void; onOpen: (id: st
       />
 
       {drafts.length > 0 && <DraftStrip drafts={drafts} onOpen={onOpen} />}
+      <ReanalysisBanner />
 
       {/* Lavatrice veloce */}
       <AnimatePresence initial={false}>
@@ -296,6 +298,25 @@ function ItemCard({ item, index, onClick, onClean }: { item: Item; index: number
         </motion.button>
       )}
     </motion.div>
+  )
+}
+
+/** Avanzamento dell'analisi dei capi (impronte, colori, attributi), che gira in background */
+function ReanalysisBanner() {
+  const r = useReanalysis()
+  if (!r.running || !r.total) return null
+  return (
+    <div className="panel mx-4 mt-5 px-4 py-3">
+      <div className="flex justify-between text-[12.5px] text-ink-2">
+        <span>Studio i tuoi capi: colori, forme, stile…</span>
+        <span className="text-muted">
+          {r.done} di {r.total}
+        </span>
+      </div>
+      <div className="mt-2 h-1 overflow-hidden rounded-full bg-paper">
+        <motion.div className="h-1 rounded-full bg-ink" animate={{ width: `${Math.max(4, (r.done / r.total) * 100)}%` }} transition={{ duration: 0.4 }} />
+      </div>
+    </div>
   )
 }
 

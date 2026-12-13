@@ -3,6 +3,7 @@ import { Download, Upload } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { db } from '../db/db'
 import { exportBackup, importBackup, saveFile } from '../lib/backup'
+import { needsAnalysis, runReanalysis, useReanalysis } from '../intelligence/reanalyze'
 import { COLORS } from '../lib/constants'
 import { useSetting, type StyleId } from '../lib/settings'
 import { Chip, ColorDot, PageHeader, useToast } from '../components/ui'
@@ -66,6 +67,7 @@ export function Settings() {
     setBackupBusy('Importo…')
     try {
       const r = await importBackup(f)
+      runReanalysis()
       toast(`Importati ${r.items} capi e ${r.outfits} outfit`)
     } catch (e) {
       toast(`Errore: ${(e as Error).message}`)
@@ -107,6 +109,8 @@ export function Settings() {
         ) : null}
       </Section>
 
+      <AnalysisSection />
+
       <Section title="Backup" note="Un unico file .zip con capi, foto, diario e ciò che lo stylist ha imparato. Fallo ogni tanto e prima di cambiare telefono.">
         <div className="grid gap-3">
           <button className="btn-ink" onClick={doExport} disabled={!!backupBusy}>
@@ -141,6 +145,28 @@ function ColorPick({ selected, onToggle, cross }: { selected: string[]; onToggle
         )
       })}
     </div>
+  )
+}
+
+/** Quanti capi l'app ha già "studiato" con l'analisi attuale, e rianalisi completa a richiesta */
+function AnalysisSection() {
+  const r = useReanalysis()
+  const stats = useLiveQuery(async () => {
+    const [items, profiles] = await Promise.all([db.items.toArray(), db.profiles.toArray()])
+    const by = new Map(profiles.map((p) => [p.itemId, p]))
+    const real = items.filter((i) => !i.draft)
+    return { total: real.length, ok: real.filter((i) => !needsAnalysis(i, by.get(i.id))).length }
+  }, [r.running, r.done])
+  return (
+    <Section title="Analisi dei capi" note="L'app studia ogni capo sul telefono: colori veri, fantasia, forma, stile. Serve allo stylist per capire cosa abbinare.">
+      <p className="text-[14px] text-ink-2">
+        {r.running ? `Analizzo… ${r.done} di ${r.total}` : stats ? `${stats.ok} capi su ${stats.total} analizzati` : '—'}
+      </p>
+      {r.error && <p className="mt-1 text-[12.5px] text-muted">Interrotta: {r.error}. Riprende da sola al prossimo avvio con la rete.</p>}
+      <button className="btn bg-paper mt-4 w-full text-ink" disabled={r.running} onClick={() => runReanalysis({ force: true })}>
+        Rianalizza tutti i capi
+      </button>
+    </Section>
   )
 }
 

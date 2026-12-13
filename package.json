@@ -11,7 +11,8 @@
     "icons": "pwa-assets-generator",
     "embeddings": "node scripts/build-garment-embeddings.mjs",
     "test": "vitest run",
-    "bench": "node bench/run.mjs"
+    "bench": "node bench/run.mjs",
+    "attr-embeddings": "node scripts/build-attribute-embeddings.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

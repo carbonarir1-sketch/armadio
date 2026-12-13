@@ -2,6 +2,26 @@
 
 Registro delle scelte, con il motivo. Le più recenti in alto.
 
+### 13/12/2026 — Lana, pelle e cashmere non sono "sportivi"
+Nel dataset di addestramento le giacche "sport" sono k-way e simili: il classificatore dava il bomber di lana e il giubbotto di pelle dell'armadio reale come sportivi. Per i materiali nobili la probabilità "sport" passa a "casual" e la formalità non può scendere di oltre 0,3.
+
+### 13/12/2026 — Formalità: classificatore solo sull'abbigliamento, con il tipo come ancora
+Regressione logistica multinomiale (casual, formale, sportivo) sulle impronte FashionCLIP, con peso radice per le classi rare e validazione incrociata a 5 blocchi.
+- **Abbigliamento:** dentro lo stesso tipo indovina l'84%, contro il 78% del solo tipo.
+- **Scarpe e accessori:** peggiorava (tende a vedere "formale" o "sportivo" dove il tipo basta), quindi lì non si usa.
+- La formalità finale è il tipo, più il 40% dello scostamento stimato, limitato a ±1.
+
+### 13/12/2026 — Volume e lunghezza dalla forma, non da FashionCLIP
+Sui capi reali, tutti oversize, FashionCLIP ha indovinato il volume nel 36% e la lunghezza nel 29%: in una foto stesa non "vede" la vestibilità. Si usa la forma dello scontorno.
+- **Pantaloni:** rapporto orlo/vita. Coerente con i 7 pantaloni ampi reali e con i test sintetici di gamba stretta e dritta.
+- **Parte alta:** le maniche falsano le misure, quindi si stima solo il segnale netto (capo molto più largo che alto = corto e squadrato).
+
+### 13/12/2026 — Sicurezza degli attributi = margine, con soglie misurate
+Per ogni attributo, `bench/attributes.mjs` misura la precisione per margine su 882 capi etichettati e fissa le soglie: media al 75% di precisione, alta al 90%. Se l'attributo non batte il caso di almeno 5 punti, o ha meno di 20 casi, la sicurezza non supera "bassa". Le soglie sono in `attribute-thresholds.json`, insieme alle misure.
+
+### 13/12/2026 — Nomi dei colori in due passi
+Il "colore più vicino" in OKLab sbagliava 6 capi su 18: grigio chiaro letto come beige, marrone scuro come antracite, salvia come grigio, denim slavato come grigio. Ora si decide prima se il colore è un neutro (croma bassa); poi tra i colori pesano soprattutto la tinta e l'intensità e poco la luminosità, perché le ombre non cambiano il colore. Per i capi in denim, i blu restano "denim". Risultato: 18 su 18 plausibili.
+
 ### 13/12/2026 — Scontorno in un Web Worker nostro
 L'opzione `proxyToWorker` di @imgly/background-removal **non** eliminava il blocco: misurati 16,6 s di pagina ferma. Lo stesso codice in un Worker nostro scende a un frame massimo di 7 ms. Se il Worker non parte, resta la riserva nella pagina.
 

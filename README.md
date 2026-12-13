@@ -39,6 +39,7 @@ Su Windows, se PowerShell dice "l'esecuzione di script è disabilitata", scrivi 
 | `npm run icons` | rigenera icone e splash da `public/logo.svg` |
 | `npm run embeddings` | ricalcola il dizionario dei tipi di capo (solo se modifichi `garments.ts`) |
 | `npm test` | test automatici (vincoli, database, backup, meteo) |
+| `npm run attr-embeddings` | ricalcola le descrizioni degli attributi (se modifichi `attribute-defs.ts`) |
 | `npm run bench` | Atelier Benchmark: confronta i motori degli outfit (`-- --save nome` per salvarlo in `docs/benchmark/`) |
 
 ## Provare dal telefono (stessa Wi-Fi)

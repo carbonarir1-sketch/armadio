@@ -99,6 +99,16 @@ export interface GarmentProfile {
   updatedAt: number
   /** Attributi stimati (fase 2) */
   attributes?: Record<string, AttributeValue>
+  /** Palette vera del capo (OKLab), con quote di superficie */
+  palette?: import('../intelligence/color').PaletteColor[]
+  colorStats?: import('../intelligence/color').ColorStats
+  /** Misure della forma dallo scontorno */
+  silhouette?: import('../intelligence/silhouette').SilhouetteMeasures
+  /** Profilo di stile: quote relative (minimal, streetwear, sartoriale…) */
+  styles?: Record<string, number>
+  /** Formalità individuale, sportività, raffinatezza, presenza */
+  scores?: import('../intelligence/profile').ProfileScores
+  basis?: { category: string; type?: string }
 }
 
 /** Ogni interazione utile per imparare i gusti (fase 4). Gli eventi permettono di ricostruire il profilo. */

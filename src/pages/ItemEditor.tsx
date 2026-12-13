@@ -9,9 +9,13 @@ import {
 import { resolveType, typeById, typesOf } from '../lib/garments'
 import { guessColor, removeBackgroundLocal, resizeBlob } from '../lib/image'
 import { analyzeGarment, autoName } from '../lib/recognize'
-import { saveEmbedding } from '../intelligence/clip'
+import { saveProfile } from '../intelligence/clip'
+import { runReanalysis } from '../intelligence/reanalyze'
+import type { GarmentAnalysis } from '../intelligence/profile'
 import { enqueuePhotos, nextDraftId } from '../lib/batch'
 import { BlobImg, Chip, ColorDot, Segmented, Toggle, ease, useObjectUrl, useToast } from '../components/ui'
+import { AdvancedDetails } from '../components/AdvancedDetails'
+import { useLiveQuery } from 'dexie-react-hooks'
 
 type Phase = 'pick' | 'processing' | 'review' | 'form'
 
@@ -51,7 +55,11 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
   const [recState, setRecState] = useState<'off' | 'working' | 'done'>('off')
   const [suggest, setSuggest] = useState<string[]>([])
   // Impronta FashionCLIP dell'ultima foto analizzata: si salva nel profilo insieme al capo
-  const embRef = useRef<Float32Array | null>(null)
+  const embRef = useRef<{ embedding: Float32Array; analysis: GarmentAnalysis } | null>(null)
+  // Dettagli avanzati: analisi della foto nuova (se c'è) o profilo salvato; correzioni manuali in attesa di salvataggio
+  const [freshAnalysis, setFreshAnalysis] = useState<GarmentAnalysis | null>(null)
+  const storedProfile = useLiveQuery(() => (itemId ? db.profiles.get(itemId) : undefined), [itemId])
+  const [attrOverrides, setAttrOverrides] = useState<Record<string, string | null>>({})
   const [secondOpen, setSecondOpen] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
 
@@ -97,16 +105,21 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
     const isNew = !existing || !!existing.draft
     if (!isNew) {
       // Capo esistente con foto nuova: aggiorno solo l'impronta, in silenzio
-      analyzeGarment(src).then((r) => (embRef.current = r.embedding)).catch(() => {})
+      analyzeGarment(src, undefined, { category: existing.category, type: existing.type, denim: existing.material === 'Denim' })
+        .then((r) => {
+          embRef.current = r
+          setFreshAnalysis(r.analysis)
+        })
+        .catch(() => {})
       return
     }
     setRecState('working')
     setProgress({ label: 'Riconosco il tipo di capo…', ratio: 1 })
     try {
-      const { guesses, embedding } = await analyzeGarment(src, (r) =>
-        setProgress({ label: 'Scarico il modello dei capi (solo la prima volta)…', ratio: r }),
-      )
-      embRef.current = embedding
+      const r = await analyzeGarment(src, (x) => setProgress({ label: 'Scarico il modello dei capi (solo la prima volta)…', ratio: x }))
+      const guesses = r.guesses
+      embRef.current = r
+      setFreshAnalysis(r.analysis)
       const best = guesses[0]
       setSuggest(guesses.map((g) => g.type.id))
       if (best) {
@@ -201,7 +214,21 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
         draft: false,
       }
       await db.items.put(item)
-      if (embRef.current) await saveEmbedding(item.id, embRef.current)
+      // Il profilo segue il tipo confermato da te: se è cambiato, la rianalisi in coda lo aggiornerà
+      if (embRef.current) await saveProfile(item.id, embRef.current.embedding, embRef.current.analysis)
+      // Correzioni manuali degli attributi: mai sovrascritte dalle rianalisi
+      if (Object.keys(attrOverrides).length) {
+        const p = await db.profiles.get(item.id)
+        const attrs = { ...(p?.attributes ?? {}) }
+        for (const [k, v] of Object.entries(attrOverrides)) {
+          if (v == null) {
+            if (attrs[k]?.source === 'manuale') delete attrs[k]
+          } else attrs[k] = { value: v, confidence: 'alta', source: 'manuale' }
+        }
+        if (p) await db.profiles.update(item.id, { attributes: attrs })
+        else await db.profiles.put({ itemId: item.id, analysisVersion: 0, updatedAt: Date.now(), attributes: attrs })
+      }
+      runReanalysis() // se il tipo confermato è diverso da quello analizzato, il profilo si aggiorna in background
       if (existing?.draft) {
         // Bozza confermata: passo direttamente alla prossima
         const next = await nextDraftId(existing.id)
@@ -463,6 +490,17 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
                     )}
                   </AnimatePresence>
                 </Field>
+
+                <AdvancedDetails
+                  profile={freshAnalysis ?? storedProfile}
+                  category={draft.category}
+                  denim={draft.material === 'Denim'}
+                  overrides={attrOverrides}
+                  onOverride={(k, v) => setAttrOverrides((o) => ({ ...o, [k]: v }))}
+                  colorLabel={draft.colorPrimary}
+                  onUseColor={(id) => set('colorPrimary', id)}
+                  analyzing={recState === 'working'}
+                />
 
                 <Field label="Nome (facoltativo)">
                   <input className="field !text-[16px]" placeholder={autoPlaceholder} value={draft.name} onChange={(e) => set('name', e.target.value)} />

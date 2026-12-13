@@ -1,4 +1,6 @@
 import { analyzeImage } from '../intelligence/clip'
+import type { AnalysisHint } from '../intelligence/clip-core'
+import type { GarmentAnalysis } from '../intelligence/profile'
 import { colorById } from './constants'
 import { typeById, type GarmentType } from './garments'
 
@@ -13,10 +15,14 @@ export interface TypeGuess {
 }
 
 /** Tipi più probabili + impronta del capo */
-export async function analyzeGarment(src: Blob, onProgress?: (ratio: number) => void): Promise<{ guesses: TypeGuess[]; embedding: Float32Array }> {
-  const { top, embedding } = await analyzeImage(src, onProgress)
+export async function analyzeGarment(
+  src: Blob,
+  onProgress?: (ratio: number) => void,
+  hint?: AnalysisHint,
+): Promise<{ guesses: TypeGuess[]; embedding: Float32Array; analysis: GarmentAnalysis }> {
+  const { top, embedding, analysis } = await analyzeImage(src, onProgress, hint)
   const guesses = top.map(([id, p]) => ({ type: typeById(id)!, p })).filter((g) => g.type)
-  return { guesses, embedding }
+  return { guesses, embedding, analysis }
 }
 
 /** I tipi più probabili, dal più al meno probabile */

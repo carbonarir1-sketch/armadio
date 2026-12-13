@@ -3,18 +3,30 @@
 // La prima volta scarica il modello di visione (~87 MB), poi resta in cache e funziona offline.
 
 import emb from '../lib/garment-embeddings.json'
+import type { Category } from '../lib/constants'
+import { typeById } from '../lib/garments'
+import { buildAnalysis, type GarmentAnalysis } from './profile'
 
 export const CLIP_MODEL = emb.model as string
 /** Etichetta salvata nei profili: modello + precisione */
 export const CLIP_MODEL_TAG = `${CLIP_MODEL}@q8`
-/** Versione dell'analisi: quando cambia, i profili vanno ricalcolati */
-export const ANALYSIS_VERSION = 1
+/** Versione dell'analisi: quando cambia, i profili vanno ricalcolati.
+ *  1 = solo impronta · 2 = + palette OKLab, attributi calibrati, forma, punteggi */
+export const ANALYSIS_VERSION = 2
+
+/** Cosa sappiamo già del capo (per i capi esistenti); per i nuovi si usa il tipo riconosciuto */
+export interface AnalysisHint {
+  category?: Category
+  type?: string
+  denim?: boolean
+}
 
 export interface CoreResult {
   /** Impronta normalizzata (lunghezza 1) */
   embedding: Float32Array
   /** I 3 tipi più probabili [id, peso 0–1]. Il peso NON è una probabilità calibrata. */
   top: [string, number][]
+  analysis: GarmentAnalysis
 }
 
 type Loaded = {
@@ -78,7 +90,24 @@ async function onWhite(src: Blob): Promise<Blob> {
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('canvas'))), 'image/jpeg', 0.92))
 }
 
-export async function analyzeCore(src: Blob, onProgress?: (ratio: number) => void): Promise<CoreResult> {
+/** Pixel RGBA del capo (trasparenza compresa), lato massimo 260 px: per palette e forma */
+async function pixelsOf(src: Blob): Promise<{ data: Uint8ClampedArray; width: number; height: number } | null> {
+  try {
+    const bmp = await createImageBitmap(src)
+    const scale = Math.min(1, 260 / Math.max(bmp.width, bmp.height))
+    const w = Math.max(1, Math.round(bmp.width * scale)), h = Math.max(1, Math.round(bmp.height * scale))
+    const c = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h })
+    const ctx = c.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D
+    ctx.drawImage(bmp, 0, 0, w, h)
+    bmp.close?.()
+    const id = ctx.getImageData(0, 0, w, h)
+    return { data: id.data, width: w, height: h }
+  } catch {
+    return null
+  }
+}
+
+export async function analyzeCore(src: Blob, onProgress?: (ratio: number) => void, hint: AnalysisHint = {}): Promise<CoreResult> {
   const { processor, model, RawImage } = await load(onProgress)
   const img = await RawImage.fromBlob(await onWhite(src))
   const { image_embeds } = await model(await processor(img))
@@ -98,5 +127,11 @@ export async function analyzeCore(src: Blob, onProgress?: (ratio: number) => voi
     .map(([id], i) => [id, exp[i] / sum] as [string, number])
     .sort((a, b) => b[1] - a[1])
     .slice(0, 3)
-  return { embedding, top }
+  // Categoria e tipo: quelli noti del capo, altrimenti il tipo riconosciuto
+  const guess = typeById(top[0]?.[0])
+  const category = hint.category ?? guess?.category ?? 'top'
+  const type = hint.type ?? (hint.category ? undefined : guess?.id)
+  const denim = hint.denim ?? (typeById(type)?.material === 'Denim')
+  const analysis = buildAnalysis(embedding, await pixelsOf(src), { category, type, denim })
+  return { embedding, top, analysis }
 }
