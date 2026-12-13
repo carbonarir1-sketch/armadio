@@ -78,15 +78,15 @@ export const MOOD_CLASH: Record<string, string[]> = {
 }
 
 // ————— Gusti imparati dallo storico —————
-interface Taste {
+export interface Taste {
   item: Map<string, number> // quanto ti piace un capo
   pair: Map<string, number> // quanto ti piace un abbinamento di due capi
   worn14: Set<string>[] // outfit indossati negli ultimi 14 giorni
   disliked: Set<string>[] // outfit che non ti sono piaciuti
 }
-const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`)
+export const pairKey = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`)
 
-function learnTaste(history: OutfitEntry[] = [], today: string): Taste {
+export function learnTaste(history: OutfitEntry[] = [], today: string): Taste {
   const t: Taste = { item: new Map(), pair: new Map(), worn14: [], disliked: [] }
   const now = Date.parse(today)
   for (const h of history) {

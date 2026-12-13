@@ -13,13 +13,14 @@ armadio/
 │  │  ├─ constants.ts   categorie, colori, stagioni, occasioni
 │  │  ├─ image.ts       ridimensionamento, scontorno sul dispositivo, colore dominante
 │  │  ├─ weather.ts     meteo Open-Meteo + ricerca città
-│  │  ├─ outfit.ts      stylist a regole: abbinamenti, gusti imparati, anti-ripetizione
+│  │  ├─ outfit.ts      tipi comuni dello stylist e motore precedente (per il benchmark)
 │  │  ├─ garments.ts    tipi di capo (64) con valori tipici
 │  │  ├─ recognize.ts   riconoscimento del tipo di capo dalla foto, sul telefono
 │  │  ├─ batch.ts       aggiunta multipla (coda di elaborazione)
 │  │  ├─ backup.ts      esporta/importa tutto in un file
 │  │  └─ settings.ts    impostazioni salvate sul telefono (il mio stile, città)
-│  ├─ components/       UI riutilizzabile (collage, barra in basso, chip…)
+│  ├─ engine/v2/        motore outfit 2.0: formule di look, punteggio separato, ricerca, varianti
+│  ├─ components/       UI riutilizzabile (collage, barra in basso, chip, confronto alla cieca…)
 │  └─ pages/            Armadio, Scheda capo, Stylist, Impostazioni
 ├─ scripts/           build-garment-embeddings.mjs (npm run embeddings)
 ├─ pwa-assets.config.ts generatore icone/splash (npm run icons)
@@ -40,7 +41,7 @@ Su Windows, se PowerShell dice "l'esecuzione di script è disabilitata", scrivi 
 | `npm run embeddings` | ricalcola il dizionario dei tipi di capo (solo se modifichi `garments.ts`) |
 | `npm test` | test automatici (vincoli, database, backup, meteo) |
 | `npm run attr-embeddings` | ricalcola le descrizioni degli attributi (se modifichi `attribute-defs.ts`) |
-| `npm run bench` | Atelier Benchmark: confronta i motori degli outfit (`-- --save nome` per salvarlo in `docs/benchmark/`) |
+| `npm run bench` | Atelier Benchmark: confronta i motori degli outfit (`-- legacy v2 --ricerca --save nome`: motori scelti, studi sulla ricerca, salvataggio in `docs/benchmark/`) |
 
 ## Provare dal telefono (stessa Wi-Fi)
 

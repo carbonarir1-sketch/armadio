@@ -14,9 +14,16 @@ src/
 ├─ engine/        motore degli outfit
 │   ├─ context.ts         occasioni, tono → livello di cura, look, shorts ammessi
 │   ├─ constraints.ts     vincoli obbligatori (livello 1)
+│   ├─ v2/                motore outfit 2.0 (usato dallo Stylist)
+│   │   ├─ features.ts    caratteristiche dei capi (profilo o stime dal tipo)
+│   │   ├─ formulas.ts    26 formule di look, come dati
+│   │   ├─ ctx.ts         contesto: meteo, occasione, mood, creatività, capi bloccati
+│   │   ├─ score.ts       punteggio separato: qualità, contesto, preferenza, rotazione
+│   │   ├─ search.ts      formule → beam search → soglia → mazzo MMR; alternative; variazioni
+│   │   └─ explain.ts     spiegazione dell'outfit
 │   └─ legacy/outfit-v1.ts motore congelato di riferimento (NON modificare)
 ├─ lib/
-│   ├─ outfit.ts          motore attuale: punteggio a regole + 60 combinazioni (sarà sostituito in fase 3)
+│   ├─ outfit.ts          tipi comuni (ruoli, mood, gusti) e motore della fase 1–2, tenuto per il benchmark
 │   ├─ weather.ts         previsioni orarie, fasce, cache offline, meteo manuale
 │   ├─ backup.ts          backup .zip v2 (fflate), import v1 .json
 │   ├─ batch.ts           coda delle foto: scontorno → colore → FashionCLIP → impronta
@@ -30,8 +37,8 @@ docs/           progetto, roadmap, decisioni, risultati dei benchmark
 
 ## Le tre famiglie di regole
 1. **Vincoli obbligatori** (`engine/constraints.ts`): filtrano capi e coppie prima del punteggio e ricontrollano l'outfit finale. Un outfit che li viola non esce mai.
-2. **Preferenze di contesto:** occasione, meteo e comodità; oggi stanno nel punteggio di `lib/outfit.ts`.
-3. **Regole di stile flessibili:** colori, coerenza, abbinamenti. Saranno riscritte per formula nella fase 3.
+2. **Preferenze di contesto:** occasione, meteo orario, comfort termico, praticità (parte "contesto" di `engine/v2/score.ts`).
+3. **Regole di stile flessibili:** dipendono dalla formula (denim su denim ammesso nel workwear, felpa sotto il blazer solo nell'high-low, strategia di colore, volumi).
 
 ## Dati
 - **`items`:** i capi (foto come Blob).
@@ -41,7 +48,7 @@ docs/           progetto, roadmap, decisioni, risultati dei benchmark
   - palette, `colorStats`, `silhouette`;
   - attributi con sicurezza e fonte (le correzioni "manuale" non si sovrascrivono);
   - stili e punteggi.
-- **`feedback`:** eventi di apprendimento (fase 4).
+- **`feedback`:** eventi di apprendimento; dalla fase 3 i voti del confronto alla cieca (`kind: 'compare'`).
 - **`meta`:** stato e versioni.
 - **localStorage:** impostazioni e scelte dell'interfaccia (occasione, tono, fascia, previsione salvata).
 

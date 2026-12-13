@@ -2,6 +2,24 @@
 
 Registro delle scelte, con il motivo. Le più recenti in alto.
 
+### 13/12/2026 — Motore 2.0: beam search larga invece di branch-and-bound
+Il punteggio globale (colore sull'intero outfit, gerarchia, texture) non si scompone in somme di coppie, quindi un limite superiore affidabile per il branch-and-bound non c'è. La beam è guidata da punteggi dei capi e delle coppie e poi ogni outfit completo è valutato col punteggio vero. Misurato contro la ricerca esaustiva: con larghezza 28 trovava il miglior outfit nel 47–83% dei casi, con 80 nell'83–95%, con scarto medio sotto 0,002 su 1. Scelta 80: ~85 ms con 60 capi sul PC.
+
+### 13/12/2026 — Nessun capo in più di metà del mazzo
+Sul tuo armadio reale (2 soli capispalla) il bomber e la felpa marrone comparivano in 6 proposte su 8. MMR da solo non bastava: ora un capo non bloccato può stare al massimo in metà del mazzo.
+
+### 13/12/2026 — La formula si dichiara solo se rispettata
+Se l'outfit non segue davvero la strategia di colore e i capi della formula, il titolino dice "Ispirato a: …" e la spiegazione non usa l'idea della formula, invece di descriverlo con un'idea che non corrisponde.
+
+### 13/12/2026 — Stime incerte del tessuto non usate dal motore
+Sul tuo armadio, FashionCLIP dava "denim" a un chino beige e "felpata" a una polo. Il motore usa la superficie solo se scelta a mano o stimata almeno "probabile"; altrimenti la deduce da materiale e tipo.
+
+### 13/12/2026 — Total black solo con il nero vero
+Il blu navy è scuro ma non è nero: contarlo faceva chiamare "total black" outfit navy e beige.
+
+### 13/12/2026 — Motore nella pagina, non nel Worker (per ora)
+Un mazzo costa 12–35 ms sul tuo armadio: spostarlo nel Worker aggiungerebbe copie di dati (foto, impronte) senza un guadagno visibile. Il motore è fatto di funzioni pure, quindi lo spostamento resta facile se gli armadi crescono.
+
 ### 13/12/2026 — Lana, pelle e cashmere non sono "sportivi"
 Nel dataset di addestramento le giacche "sport" sono k-way e simili: il classificatore dava il bomber di lana e il giubbotto di pelle dell'armadio reale come sportivi. Per i materiali nobili la probabilità "sport" passa a "casual" e la formalità non può scendere di oltre 0,3.
 

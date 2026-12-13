@@ -69,6 +69,8 @@ export interface OutfitEntry {
   mood: string
   weather?: WeatherSnapshot
   engine: 'regole' | 'ai' // 'ai' solo nei vecchi outfit
+  /** Formula di look del motore 2.0 (es. "clean-minimal") */
+  formula?: string
   reason: string
   /** 1 = like, -1 = dislike, 0 = neutro */
   rating: number

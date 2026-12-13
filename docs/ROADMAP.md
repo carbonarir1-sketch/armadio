@@ -108,7 +108,52 @@ Documento di progetto completo: [BRIEFING.md](BRIEFING.md) · Architettura: [ARC
 - vestibilità su di te e tessuto reale non si ricavano da una foto: sono stime correggibili;
 - sull'armadio reale mancano scarpe e accessori.
 
-## Fase 3 — Motore outfit 2.0 (prossima)
-- Formule di look; silhouette e proporzioni dalla gamba e dal volume; colore sull'intero outfit pesato per superficie (palette OKLab).
-- Ricerca branch-and-bound/beam su coppie precalcolate, punteggi separati, varietà MMR, livelli di creatività, sostituzioni ordinate, blocco di più capi, variazioni.
-- Primo confronto alla cieca contro il motore v1.
+## Fase 3 — Motore outfit 2.0 ✅ (manca il tuo confronto alla cieca)
+
+**Fatto** (`src/engine/v2/`, funzioni pure, nessun accesso al database):
+- **26 formule di look come dati** (`formulas.ts`):
+  - Clean minimal, Elevated casual, Streetwear contemporaneo, Old money, Quiet luxury, Scandi, Workwear, Smart casual, Preppy, Business casual, Sartoriale rilassato, Classico moderno, Athleisure, Sportivo, Total black, Tono su tono, Estate mediterranea, Inverno urbano, Vintage, High-low, Pezzo protagonista, Weekend, Sera casual, Strati d'autunno, Sera minimal, Color blocking;
+  - ognuna ha livello di cura, fascia di formalità, stile, capi preferiti ed evitati per ruolo, strategia cromatica, regola dei volumi, fascia termica, eccezioni (denim su denim, high-low…) e grado di audacia.
+- **Caratteristiche dei capi** (`features.ts`): profilo della fase 2 quando c'è, altrimenti stime dal tipo e dal colore, con affidabilità più bassa. Le stime incerte del tessuto non si usano.
+- **Punteggio separato** (`score.ts`), ogni parte tra 0 e 1 e mediata (non cresce col numero di capi):
+  - qualità = colore, silhouette, coerenza, gerarchia, texture, formula, coppie;
+  - contesto = livello di cura, comfort termico, meteo, occasione, stagione;
+  - preferenza = gusti dai voti e "Il mio stile", con peso che cresce con i voti;
+  - rotazione = capi appena messi, proposte recenti, capi dimenticati; conta poco e mai sotto la soglia di qualità.
+- **Colore sull'intero outfit,** pesato per superficie visibile (un cappotto conta più di una scarpa): total black, tono su tono, neutri caldi/freddi, neutri + accento, analoghi, complementari, contrasti difficili, molti colori; ripetizione alto/basso; due fantasie.
+- **Ricerca** (`search.ts`): formule realizzabili con il tuo armadio → beam search (larghezza 80, con varietà nel fascio) su ruoli e strati facoltativi, guidata da punteggi dei capi e delle coppie in cache → punteggio globale → accessorio solo se migliora → soglia di qualità → mazzo vario con MMR (nessun capo in più di metà del mazzo).
+- **Nello Stylist:**
+  - un **mazzo** di 8 proposte da sfogliare;
+  - **creatività** Sicuro / Bilanciato / Creativo;
+  - **lucchetto** su ogni capo (più capi insieme);
+  - **"cambia"** apre le alternative **ordinate** da come cambiano l'outfit intero, con il motivo;
+  - **10 variazioni a un tocco** (più elegante, più casual, più colore, più minimal, più streetwear, più comodo, più caldo, più leggero, solo le scarpe, stessi colori): se non sono realizzabili lo dice;
+  - spiegazione onesta: la formula si dichiara solo se l'outfit la rispetta, altrimenti il titolino dice "Ispirato a".
+- **Confronto alla cieca** (Profilo): due outfit per la stessa giornata, motore nuovo e v1 in ordine casuale; il risultato si vede solo nel Profilo.
+- **Strumenti:** `bench/study.ts` (beam contro esaustiva, ablation), `bench/peek.mjs` (lettura a occhio dei mazzi), 14 nuovi test (40 in totale).
+
+**Misure** (`docs/benchmark/2026-12-13-fase-3.md`; armadi sintetici, semi fissi):
+
+| Cosa | Motore v1 | Motore 2.0 |
+|---|---|---|
+| Violazioni dei vincoli (3.600 outfit) | 0% | **0%** |
+| Diversità dei 5 outfit di una sessione | 0,745 | **0,803** |
+| Coppie quasi identiche | 2% | **1,3%** |
+| Copertura dell'armadio | 97,1% | **98,5%** |
+| Tempo per un mazzo (PC) | — | 10–20 ms con 20–30 capi, ~85 ms con 60 |
+| Tempo sul tuo armadio reale (18 capi, browser) | — | 12–35 ms |
+
+| Beam contro ricerca esaustiva (stesso punteggio) | 20 capi | 30 capi |
+|---|---|---|
+| Stesso primo outfit | 95% | 83% |
+| Punteggio perso in media (scala 0–1) | 0,0005 | 0,0014 |
+
+Ablation (quanto spesso cambia il primo outfit togliendo una parte): colore 68%, coerenza 38%, formula 25%, coppie 17%, gerarchia 17%, texture 7%, silhouette 5%. La silhouette conta poco perché le forme sono misurate solo sui capi analizzati e con fiducia bassa.
+
+**Ancora da fare:**
+- **Il tuo confronto alla cieca** (almeno 50 coppie): obiettivo da misurare, non promesso, nuovo motore preferito oltre il 65% delle volte.
+- Il motore gira nella pagina (pochi ms): il Worker non serve per ora, si rivaluta con armadi più grandi.
+
+**Limiti dichiarati:**
+- le metriche automatiche misurano vincoli, varietà e velocità, non la bellezza;
+- formule e pesi sono conoscenza di styling scritta a mano: il confronto alla cieca e la fase 4 diranno dove correggerli.

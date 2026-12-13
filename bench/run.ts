@@ -4,6 +4,7 @@
 import type { Item, WeatherSnapshot } from '../src/db/db'
 import { generateRules as legacyGenerate } from '../src/engine/legacy/outfit-v1'
 import { generateRules as currentGenerate } from '../src/lib/outfit'
+import { compose } from '../src/engine/v2'
 import { SCENARIOS, coreIds, hardViolations, jaccard, meanFormality, oldStyleFlags, syntheticWardrobe, withSeed } from './lib'
 
 export interface EngineAdapter {
@@ -11,7 +12,11 @@ export interface EngineAdapter {
   label: string
   /** Un outfit; recent = outfit appena mostrati (il più recente per primo) */
   generate: (args: { items: Item[]; weather: WeatherSnapshot; look: string; recent: string[][]; today: string }) => string[]
+  /** Facoltativo: una sessione intera in una volta (il motore 2.0 propone un mazzo di outfit) */
+  session?: (args: { items: Item[]; weather: WeatherSnapshot; look: string; today: string }, n: number) => string[][]
 }
+
+const v2Input = (items: Item[], weather: WeatherSnapshot, look: string, recent: string[][] = []) => ({ items, weather, occasion: look, mood: '', recent })
 
 export const ENGINES: Record<string, EngineAdapter> = {
   legacy: {
@@ -24,6 +29,12 @@ export const ENGINES: Record<string, EngineAdapter> = {
     label: 'Motore attuale (src/lib/outfit.ts)',
     generate: ({ items, weather, look, recent, today }) =>
       currentGenerate({ items, weather, occasion: look as 'casual', mood: '', recent }, today).picks.map((p) => p.itemId),
+  },
+  v2: {
+    id: 'v2',
+    label: 'Motore 2.0 (src/engine/v2)',
+    generate: ({ items, weather, look, recent, today }) => compose(v2Input(items, weather, look, recent), today, { k: 1 }).proposals[0]?.picks.map((p) => p.itemId) ?? [],
+    session: ({ items, weather, look, today }, n) => compose(v2Input(items, weather, look), today, { k: n }).proposals.map((p) => p.picks.map((x) => x.itemId)),
   },
 }
 
@@ -70,10 +81,16 @@ export function runBenchmark(engineIds: string[], opts: { sizes?: number[]; seed
             const recent: string[][] = []
             const shown: string[][] = []
             withSeed(seed * 7919 + s * 104729 + sc.id.length * 31 + sc.look.length, () => {
+              let deck: string[][] | null = null
+              if (eng.session) {
+                const t0 = performance.now()
+                deck = eng.session({ items: wardrobe, weather: sc.weather, look: sc.look, today }, perSession)
+                ms += performance.now() - t0
+              }
               for (let k = 0; k < perSession; k++) {
                 const t0 = performance.now()
-                const ids = eng.generate({ items: wardrobe, weather: sc.weather, look: sc.look, recent: [...recent], today })
-                ms += performance.now() - t0
+                const ids = deck ? deck[k % deck.length] : eng.generate({ items: wardrobe, weather: sc.weather, look: sc.look, recent: [...recent], today })
+                if (!deck) ms += performance.now() - t0
                 const items = ids.map((id) => byId.get(id)!).filter(Boolean)
                 recent.unshift(ids)
                 shown.push(coreIds(items))

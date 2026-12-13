@@ -1,11 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowLeft, ArrowRight, Check, CloudRain, Heart, LocateFixed, MapPin, Plus, RefreshCw, Sparkles, ThumbsDown, ThumbsUp, WashingMachine, Wind, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, CloudRain, Heart, LocateFixed, Lock, LockOpen, MapPin, Plus, RefreshCw, Sparkles, ThumbsDown, ThumbsUp, WashingMachine, Wind, X } from 'lucide-react'
 import { AnimatePresence, motion, useMotionValue, useTransform } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { db, todayISO, uid, type Item, type OutfitEntry, type WeatherSnapshot } from '../db/db'
 import { CATEGORIES, categoryLabel, colorById, type Category } from '../lib/constants'
 import { OCCASIONS, TONES, occasionById, type Tone } from '../engine/context'
-import { MOODS, MOOD_CLASH, SLOT_LABEL, generateRules, slotOf, swapRules, type OutfitResult, type Slot } from '../lib/outfit'
+import { MOODS, MOOD_CLASH, SLOT_LABEL, sortPicks, type Slot } from '../lib/outfit'
+import { CREATIVITY, VARIATIONS, alternatives as rankAlternatives, compose, describe as describeOutfit, type Alternative, type Creativity, type EngineInput, type Proposal, type VariationKind } from '../engine/v2'
 import { useSetting, useStored } from '../lib/settings'
 import { WINDOWS, cachedForecast, defaultWindow, fetchForecast, getPosition, isRainy, isWindy, manualSnapshot, searchCity, snapshotFor, weatherLabel, type DayWindow, type Forecast, type Place } from '../lib/weather'
 import { Collage, CollageSkeleton } from '../components/Collage'
@@ -38,6 +39,8 @@ function pushRecent(ids: string[]) {
 export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnchor: (id: string | null) => void }) {
   const toast = useToast()
   const items = useLiveQuery(() => db.items.toArray(), [])
+  const profileList = useLiveQuery(() => db.profiles.toArray(), [])
+  const profiles = useMemo(() => new Map((profileList ?? []).map((p) => [p.itemId, p])), [profileList])
   const [place, setPlace] = useSetting('place')
   const [prefs] = useSetting('stylePrefs')
   // Storico per i gusti e l'anti-ripetizione
@@ -60,13 +63,19 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
   const [occasion, setOccasion] = useStored('atelier.occasion', 'quotidiano')
   const [tone, setTone] = useStored<Tone>('atelier.tone', (localStorage.getItem('atelier.look') as Tone | null) ?? 'auto')
   const [moods, setMoods] = useState<string[]>([])
-  const [result, setResult] = useState<OutfitResult | null>(null)
+  const [creativity, setCreativity] = useStored<Creativity>('atelier.creativity', 'bilanciato')
+  const [result, setResult] = useState<Proposal | null>(null)
+  // Il mazzo di proposte: "prossimo" scorre qui dentro, poi ne compone uno nuovo
+  const [deck, setDeck] = useState<Proposal[]>([])
+  const [deckIdx, setDeckIdx] = useState(0)
+  // Capi bloccati con il lucchetto (oltre al capo di partenza)
+  const [locks, setLocks] = useState<string[]>([])
+  const [altSlot, setAltSlot] = useState<Slot | null>(null)
   const [busy, setBusy] = useState(false)
   const [entryId, setEntryId] = useState(uid())
   const [rating, setRating] = useState(0)
   const [worn, setWorn] = useState(false)
   const [washed, setWashed] = useState(false)
-  const [seen, setSeen] = useState<Record<string, Set<string>>>({})
   const [picker, setPicker] = useState(false)
   const resultRef = useRef<HTMLDivElement>(null)
   // Il "mazzo": ogni nuovo outfit è una nuova card; lo scambio di un capo no
@@ -79,7 +88,22 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
   const byId = useMemo(() => new Map((items ?? []).map((i) => [i.id, i])), [items])
   const anchor = anchorId ? byId.get(anchorId) : undefined
   const mood = moods.join(' ')
-  const input = { items: clean, weather, occasion, tone, indoor, mood, history: history ?? [], prefs, anchor }
+  const lockedIds = useMemo(() => [...new Set([anchorId, ...locks].filter((x): x is string => !!x && byId.has(x)))], [anchorId, locks, byId])
+  /** Tutto quello che il motore deve sapere, adesso */
+  const engineInput = (): EngineInput => ({
+    items: clean.filter((i) => !lockedIds.includes(i.id)),
+    locked: lockedIds.map((id) => byId.get(id)!),
+    profiles,
+    weather,
+    occasion,
+    tone,
+    indoor,
+    mood,
+    history: history ?? [],
+    prefs,
+    creativity,
+    recent: readRecent(),
+  })
 
   async function loadWeather(p?: Place | null) {
     setWState('loading')
@@ -118,9 +142,9 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
     }
     if (result && !busy) generate(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [occasion, tone, mood, win, indoor, manual])
+  }, [occasion, tone, mood, win, indoor, manual, creativity])
 
-  function newOutfit(r: OutfitResult) {
+  function newOutfit(r: Proposal) {
     setResult(r)
     setEntryId(uid())
     setRating(0)
@@ -140,33 +164,81 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
   async function generate(fast = false) {
     if (!clean.length && !anchor) return toast('Nessun capo pulito nell’armadio')
     setBusy(true)
-    setSeen({})
     try {
       if (!fast) {
         if (result) setResult(null)
         bringIntoView() // le sagome compaiono già dove arriverà la card
         await new Promise((r) => setTimeout(r, 650))
       }
-      const r = generateRules({ ...input, items: clean.filter((i) => i.id !== anchor?.id), recent: readRecent() }, today)
-      pushRecent(r.picks.map((p) => p.itemId))
-      newOutfit(r)
-      setDeckKey((k) => k + 1)
+      const r = compose(engineInput(), today, { k: 8 })
+      if (!r.proposals.length) return toast('Non riesco a comporre un outfit con i capi puliti')
+      setDeck(r.proposals)
+      setDeckIdx(0)
+      show(r.proposals[0])
       if (!fast) bringIntoView()
     } finally {
       setBusy(false)
     }
   }
 
+  function show(p: Proposal) {
+    pushRecent(p.picks.map((x) => x.itemId))
+    newOutfit(p)
+    setDeckKey((k) => k + 1)
+  }
+
+  /** Prossima proposta del mazzo; finito il mazzo, ne compongo uno nuovo */
+  function next() {
+    if (deckIdx + 1 < deck.length) {
+      setDeckIdx(deckIdx + 1)
+      show(deck[deckIdx + 1])
+    } else generate(true)
+  }
+
+  /** Variazione a un tocco: un nuovo obiettivo per la ricerca, partendo dall'outfit sullo schermo */
+  function vary(kind: VariationKind) {
+    if (!result) return
+    if (kind === 'scarpe') {
+      const cur = result.picks.find((p) => p.slot === 'scarpe')?.itemId
+      if (!clean.some((i) => i.category === 'scarpe' && i.id !== cur)) return toast(cur ? 'Non hai altre scarpe pulite' : 'Non hai scarpe pulite nell’armadio')
+    }
+    const r = compose(engineInput(), today, { k: 4, variation: { kind, base: result.picks } })
+    if (!r.proposals.length) return toast('Nessuna variazione possibile con i capi puliti')
+    const what: Record<VariationKind, string> = {
+      elegante: 'una versione più elegante', casual: 'una versione più casual', colore: 'una versione con più colore', minimal: 'una versione più minimal',
+      streetwear: 'una versione più streetwear', comodo: 'una versione più comoda', caldo: 'una versione più calda', leggero: 'una versione più leggera',
+      scarpe: 'altre scarpe', palette: 'altri capi negli stessi colori',
+    }
+    if (r.unmet) toast(`Non trovo ${what[kind]} con i capi puliti: ecco la proposta più vicina`)
+    setDeck(r.proposals)
+    setDeckIdx(0)
+    show(r.proposals[0])
+  }
+
   function swap(slot: Slot) {
     if (!result || dragging.current) return
-    // Cambiare il capo di partenza vuol dire lasciarlo andare
-    if (anchor && slotOf(anchor.category) === slot) onAnchor(null)
+    setAltSlot(slot)
+  }
+
+  /** Scelta dall'elenco delle alternative: l'outfit viene rivalutato e la spiegazione aggiornata */
+  function chooseAlternative(slot: Slot, itemId: string | null) {
+    if (!result) return
+    setAltSlot(null)
+    // Cambiare un capo bloccato vuol dire lasciarlo andare
     const cur = result.picks.find((p) => p.slot === slot)?.itemId
-    const ex = new Set(seen[slot] ?? [])
-    if (cur) ex.add(cur)
-    const picks = swapRules({ ...input, recent: readRecent() }, result.picks, slot, ex, today)
-    setSeen((s) => ({ ...s, [slot]: ex }))
-    newOutfit({ ...result, picks, reason: result.reason })
+    if (cur && cur === anchorId) onAnchor(null)
+    if (cur) setLocks((l) => l.filter((x) => x !== cur))
+    const picks = sortPicks([...result.picks.filter((p) => p.slot !== slot), ...(itemId ? [{ slot, itemId }] : [])])
+    const d = describeOutfit(engineInput(), today, picks, result.formula?.id)
+    newOutfit({ ...d, missing: result.missing.filter((m) => m !== slot || !itemId) })
+    // Il resto del mazzo era pensato per l'outfit di prima
+    setDeck((dk) => dk.slice(0, deckIdx + 1))
+  }
+
+  function toggleLock(id: string) {
+    if (id === anchorId) onAnchor(null)
+    else setLocks((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]))
+    setDeck((dk) => dk.slice(0, deckIdx + 1))
   }
 
   function toggleMood(id: string) {
@@ -185,7 +257,8 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
       tone,
       mood,
       weather: weather ?? undefined,
-      engine: result.engine,
+      engine: 'regole',
+      formula: result.formula?.id,
       reason: result.reason,
       rating: prev?.rating ?? 0,
       worn: prev?.worn ?? false,
@@ -355,6 +428,12 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
             <Chip key={t.id} on={tone === t.id} onClick={() => setTone(t.id)} className="!h-8 !px-3.5 !text-[13px]">{t.label}</Chip>
           ))}
         </div>
+        <div className="eyebrow mt-4 px-5">Creatività</div>
+        <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto px-4">
+          {CREATIVITY.map((c) => (
+            <Chip key={c.id} on={creativity === c.id} onClick={() => setCreativity(c.id)} className="!h-8 !px-3.5 !text-[13px]">{c.label}</Chip>
+          ))}
+        </div>
         <div className="eyebrow mt-4 px-5">Mood <span className="font-normal">· facoltativo</span></div>
         <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto px-4">
           {MOODS.map((m) => (
@@ -403,7 +482,7 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
               <SwipeCard
                 key={deckKey}
                 dragging={dragging}
-                onNext={() => generate(true)}
+                onNext={next}
                 onLike={like}
               >
                 <Collage picks={result.picks} items={byId} onTap={swap} />
@@ -441,21 +520,40 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
                 <IconBtn on={rating > 0} onClick={() => rate(1)} label="Mi piace"><ThumbsUp size={18} strokeWidth={1.4} /></IconBtn>
               </div>
             </div>
-            <p className="mt-3 text-[16.5px] leading-relaxed text-ink-2">“{result.reason}”</p>
+            {result.formula && <div className="eyebrow mt-4">{result.formula.faithful ? result.formula.label : `Ispirato a: ${result.formula.label}`}</div>}
+            <p className="mt-2 text-[16.5px] leading-relaxed text-ink-2">“{result.reason}”</p>
             {result.missing.length > 0 && (
               <p className="mt-3 text-[13px] text-muted">
                 Manca qualcosa di pulito per: {result.missing.map((s) => SLOT_LABEL[s].toLowerCase()).join(', ')}.
               </p>
             )}
 
-            {/* Elenco capi con "cambia" */}
+            {/* Variazioni a un tocco */}
+            <div className="no-scrollbar -mx-5 mt-4 flex gap-2 overflow-x-auto px-5">
+              {VARIATIONS.map((v) => (
+                <Chip key={v.id} on={false} onClick={() => vary(v.id)} className="!h-8 !shrink-0 !px-3.5 !text-[13px]">{v.label}</Chip>
+              ))}
+            </div>
+
+            {/* Elenco capi: lucchetto per tenerli fermi, "cambia" per le alternative */}
             <ol className="mt-6 space-y-2">
               {result.picks.map((p) => {
                 const it = byId.get(p.itemId)
                 if (!it) return null
-                return <PickRow key={p.slot} item={it} slot={p.slot} pinned={it.id === anchor?.id} onSwap={() => swap(p.slot)} />
+                return (
+                  <PickRow
+                    key={p.slot}
+                    item={it}
+                    slot={p.slot}
+                    pinned={it.id === anchor?.id}
+                    locked={lockedIds.includes(it.id)}
+                    onLock={() => toggleLock(it.id)}
+                    onSwap={() => swap(p.slot)}
+                  />
+                )
               })}
             </ol>
+            {lockedIds.length > 0 && <p className="mt-2 text-[12.5px] text-muted">I capi con il lucchetto restano negli outfit successivi.</p>}
 
             <AnimatePresence initial={false}>
               {worn && (
@@ -497,7 +595,7 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
               <motion.button
                 whileTap={{ scale: 0.88, rotate: -120 }}
                 transition={spring}
-                onClick={() => generate(true)}
+                onClick={next}
                 aria-label="Un altro outfit"
                 className="btn-ghost !w-[52px] !px-0"
               >
@@ -516,6 +614,19 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
           )}
         </div>
       </div>
+
+      <Sheet open={!!altSlot} onClose={() => setAltSlot(null)}>
+        {altSlot && result && (
+          <AlternativesList
+            slot={altSlot}
+            current={result.picks.find((p) => p.slot === altSlot)?.itemId ?? null}
+            list={rankAlternatives(engineInput(), today, result.picks, altSlot, result.formula?.id)}
+            items={byId}
+            onClose={() => setAltSlot(null)}
+            onPick={(id) => chooseAlternative(altSlot, id)}
+          />
+        )}
+      </Sheet>
 
       <Sheet open={picker} onClose={() => setPicker(false)}>
         <AnchorPicker
@@ -608,7 +719,64 @@ function AnchorPicker({ items, onClose, onPick }: { items: Item[]; onClose: () =
   )
 }
 
-function PickRow({ item, slot, pinned, onSwap }: { item: Item; slot: Slot; pinned?: boolean; onSwap: () => void }) {
+/** Alternative per un ruolo, ordinate da come cambiano l'outfit intero */
+function AlternativesList({ slot, current, list, items, onClose, onPick }: { slot: Slot; current: string | null; list: Alternative[]; items: Map<string, Item>; onClose: () => void; onPick: (id: string | null) => void }) {
+  const cur = current ? items.get(current) : undefined
+  return (
+    <div className="mx-auto flex h-full w-full max-w-lg flex-col">
+      <div className="pt-safe flex items-center justify-between px-4">
+        <button onClick={onClose} className="flex h-11 w-11 items-center justify-center" aria-label="Chiudi">
+          <X size={22} strokeWidth={1.25} />
+        </button>
+        <span className="eyebrow">Cambia {SLOT_LABEL[slot].toLowerCase()}</span>
+        <span className="w-11" />
+      </div>
+      <div className="flex-1 overflow-y-auto px-4 pb-10 pt-4">
+        {cur && (
+          <div className="mb-4 flex items-center gap-3 rounded-[22px] border border-line p-2 pr-3">
+            <Thumb item={cur} />
+            <div className="min-w-0 flex-1">
+              <div className="text-[12px] text-muted">Adesso</div>
+              <div className="truncate text-[15px] font-medium">{itemTitle(cur)}</div>
+            </div>
+          </div>
+        )}
+        <p className="mb-3 px-1 text-[13px] text-muted">Dal migliore al meno adatto, pensando all’outfit intero.</p>
+        {!list.length && <p className="mt-6 text-center text-[15px] text-muted">Nessuna alternativa pulita e adatta a oggi.</p>}
+        <ol className="space-y-2">
+          {list.map((a, i) => {
+            const it = a.itemId ? items.get(a.itemId) : undefined
+            if (a.itemId && !it) return null
+            // Differenze sotto 0,015 sono rumore: "simile", non "meglio"
+            const tag = i === 0 && a.delta > 0.015 ? 'Consigliato' : a.delta > 0.015 ? 'Migliora' : a.delta > -0.015 ? 'Simile' : 'Meno adatto'
+            return (
+              <li key={a.itemId ?? 'nessuno'}>
+                <button onClick={() => onPick(a.itemId)} className="flex w-full items-center gap-3 rounded-[22px] bg-paper-2 p-2 pr-3 text-left">
+                  {it ? <Thumb item={it} /> : <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-paper text-muted"><X size={18} strokeWidth={1.4} /></span>}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[15px] font-medium">{it ? itemTitle(it) : `Senza ${SLOT_LABEL[slot].toLowerCase()}`}</div>
+                    {a.note && <div className="truncate text-[12.5px] text-muted">{a.note}</div>}
+                  </div>
+                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11.5px] font-medium ${tag === 'Consigliato' || tag === 'Migliora' ? 'bg-accent text-accent-ink' : tag === 'Simile' ? 'bg-paper text-ink-2' : 'bg-paper text-muted'}`}>{tag}</span>
+                </button>
+              </li>
+            )
+          })}
+        </ol>
+      </div>
+    </div>
+  )
+}
+
+function Thumb({ item }: { item: Item }) {
+  return (
+    <div className="h-14 w-14 shrink-0 overflow-hidden rounded-2xl bg-paper">
+      <BlobImg blob={item.thumb} className={`h-full w-full ${item.cutout ? 'object-contain p-1.5' : 'object-cover'}`} />
+    </div>
+  )
+}
+
+function PickRow({ item, slot, pinned, locked, onLock, onSwap }: { item: Item; slot: Slot; pinned?: boolean; locked: boolean; onLock: () => void; onSwap: () => void }) {
   return (
     <motion.li layout transition={spring} className="flex items-center gap-3.5 rounded-[22px] bg-paper-2 p-2 pr-2.5">
       <div className={`h-14 w-14 shrink-0 overflow-hidden rounded-2xl ${item.cutout ? 'bg-paper' : 'bg-paper'}`}>
@@ -621,6 +789,15 @@ function PickRow({ item, slot, pinned, onSwap }: { item: Item; slot: Slot; pinne
         </div>
         <div className="truncate text-[15.5px] font-medium">{itemTitle(item)}</div>
       </div>
+      <motion.button
+        whileTap={{ scale: 0.85 }}
+        onClick={onLock}
+        aria-label={locked ? `Sblocca ${SLOT_LABEL[slot].toLowerCase()}` : `Blocca ${SLOT_LABEL[slot].toLowerCase()}`}
+        aria-pressed={locked}
+        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors duration-300 ${locked ? 'bg-ink text-paper' : 'bg-paper text-ink-2'}`}
+      >
+        {locked ? <Lock size={15} strokeWidth={1.6} /> : <LockOpen size={15} strokeWidth={1.5} />}
+      </motion.button>
       <motion.button
         whileTap={{ scale: 0.85, rotate: -90 }}
         transition={spring}

@@ -7,6 +7,7 @@ import { needsAnalysis, runReanalysis, useReanalysis } from '../intelligence/rea
 import { COLORS } from '../lib/constants'
 import { useSetting, type StyleId } from '../lib/settings'
 import { Chip, ColorDot, PageHeader, useToast } from '../components/ui'
+import { BlindCompareSection } from '../components/BlindCompare'
 
 const STYLES: { id: StyleId; label: string; hint: string }[] = [
   { id: 'classico', label: 'Classico', hint: 'Un tocco più elegante, colori sobri' },
@@ -110,6 +111,10 @@ export function Settings() {
       </Section>
 
       <AnalysisSection />
+
+      <Section title="Confronto alla cieca" note="Due outfit per la stessa giornata: uno dal nuovo stylist, uno dal vecchio, in ordine casuale. Scegli quello che metteresti: è il modo vero per capire se il nuovo è migliore.">
+        <BlindCompareSection />
+      </Section>
 
       <Section title="Backup" note="Un unico file .zip con capi, foto, diario e ciò che lo stylist ha imparato. Fallo ogni tanto e prima di cambiare telefono.">
         <div className="grid gap-3">

@@ -1,4 +1,4 @@
-// Avvio: npm run bench [-- legacy attuale] [--save etichetta]
+// Avvio: npm run bench [-- legacy attuale v2] [--ricerca] [--save etichetta]
 // Carica i moduli TypeScript tramite Vite (stessa risoluzione dell'app) ed esegue il benchmark.
 import { createServer } from 'vite'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -14,7 +14,11 @@ const server = await createServer({ root, configFile: false, logLevel: 'silent',
 try {
   const { runBenchmark, toMarkdown } = await server.ssrLoadModule('/bench/run.ts')
   const report = runBenchmark(engines.length ? engines : ['legacy', 'attuale'])
-  const md = toMarkdown(report)
+  let md = toMarkdown(report)
+  if (args.includes('--ricerca')) {
+    const { studyMarkdown } = await server.ssrLoadModule('/bench/study.ts')
+    md += '\n\n' + studyMarkdown()
+  }
   console.log(md)
   if (label) {
     const dir = join(root, 'docs', 'benchmark')
