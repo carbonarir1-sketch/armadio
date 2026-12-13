@@ -38,6 +38,8 @@ Su Windows, se PowerShell dice "l'esecuzione di script è disabilitata", scrivi 
 | `npm run build` | prepara la versione da pubblicare (cartella `dist`) |
 | `npm run icons` | rigenera icone e splash da `public/logo.svg` |
 | `npm run embeddings` | ricalcola il dizionario dei tipi di capo (solo se modifichi `garments.ts`) |
+| `npm test` | test automatici (vincoli, database, backup, meteo) |
+| `npm run bench` | Atelier Benchmark: confronta i motori degli outfit (`-- --save nome` per salvarlo in `docs/benchmark/`) |
 
 ## Provare dal telefono (stessa Wi-Fi)
 
@@ -72,3 +74,8 @@ Ogni volta che fai `git push`, Vercel ripubblica in automatico.
 - **Android:** apri in **Chrome** → menu ⋮ → **Installa app** (o "Aggiungi a schermata Home").
 
 Importante: l'app installata ha un suo spazio dati. Se hai già aggiunto capi dal browser, fai **Esporta armadio** e poi **Importa backup** dall'app installata.
+
+
+## Atelier 2.0
+
+Progetto, architettura, roadmap e benchmark sono in [`docs/`](docs/): parti da [`docs/ROADMAP.md`](docs/ROADMAP.md).

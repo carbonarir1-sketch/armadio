@@ -1,0 +1,47 @@
+# Architettura di Atelier
+
+PWA personale: React 19 + TypeScript + Vite, Tailwind 4, Dexie (IndexedDB), vite-plugin-pwa. Niente server: dati e modelli AI stanno sul telefono. Rete usata solo per i modelli (una volta) e per il meteo (Open-Meteo).
+
+```
+src/
+├─ db/            database Dexie (v2) e tipi: Item, OutfitEntry, GarmentProfile, FeedbackEvent, MetaEntry
+├─ intelligence/  AI sui capi, in Web Worker
+│   ├─ clip-core.ts       FashionCLIP: impronta 512-d + tipi probabili (ANALYSIS_VERSION)
+│   ├─ clip.worker.ts     Worker di FashionCLIP
+│   ├─ clip.ts            lato pagina: coda verso il Worker, riserva nella pagina, saveEmbedding()
+│   ├─ cutout.worker.ts   Worker dello scontorno (ISNet, @imgly/background-removal)
+│   └─ cutout.ts          lato pagina dello scontorno
+├─ engine/        motore degli outfit
+│   ├─ context.ts         occasioni, tono → livello di cura, look, shorts ammessi
+│   ├─ constraints.ts     vincoli obbligatori (livello 1)
+│   └─ legacy/outfit-v1.ts motore congelato di riferimento (NON modificare)
+├─ lib/
+│   ├─ outfit.ts          motore attuale: punteggio a regole + 60 combinazioni (sarà sostituito in fase 3)
+│   ├─ weather.ts         previsioni orarie, fasce, cache offline, meteo manuale
+│   ├─ backup.ts          backup .zip v2 (fflate), import v1 .json
+│   ├─ batch.ts           coda delle foto: scontorno → colore → FashionCLIP → impronta
+│   ├─ recognize.ts       tipi di capo e nomi automatici
+│   ├─ garments.ts        64 tipi di capo (formalità, stagioni, materiali, etichette)
+│   └─ …
+├─ pages/  components/    interfaccia
+bench/          Atelier Benchmark (npm run bench)
+docs/           progetto, roadmap, decisioni, risultati dei benchmark
+```
+
+## Le tre famiglie di regole
+1. **Vincoli obbligatori** (`engine/constraints.ts`): filtrano capi e coppie prima del punteggio e ricontrollano l'outfit finale. Un outfit che li viola non esce mai.
+2. **Preferenze di contesto:** occasione, meteo e comodità; oggi stanno nel punteggio di `lib/outfit.ts`.
+3. **Regole di stile flessibili:** colori, coerenza, abbinamenti. Saranno riscritte per formula nella fase 3.
+
+## Dati
+- **`items`:** i capi (foto come Blob).
+- **`outfits`:** proposte votate e diario.
+- **`profiles`:** per ogni capo, impronta `Float32Array(512)`, modello, `analysisVersion` e, dalla fase 2, attributi con sicurezza e fonte.
+- **`feedback`:** eventi di apprendimento (fase 4).
+- **`meta`:** stato e versioni.
+- **localStorage:** impostazioni e scelte dell'interfaccia (occasione, tono, fascia, previsione salvata).
+
+## Versioni
+- **Database:** Dexie v2. Le migrazioni future aggiungono versioni, senza mai riscrivere le vecchie.
+- **Analisi dei capi:** `ANALYSIS_VERSION` in `intelligence/clip-core.ts`. Se cambia, i profili si ricalcolano.
+- **Backup:** v2 (.zip); v1 (.json) ancora importabile.

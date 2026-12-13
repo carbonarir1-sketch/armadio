@@ -77,4 +77,6 @@ export default defineConfig(({ mode }) => ({
   optimizeDeps: {
     exclude: ['@imgly/background-removal'],
   },
+  // Worker come moduli ES: FashionCLIP vi carica transformers.js con import dinamici
+  worker: { format: 'es' },
 }))

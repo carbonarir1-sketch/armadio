@@ -8,7 +8,8 @@ import {
 } from '../lib/constants'
 import { resolveType, typeById, typesOf } from '../lib/garments'
 import { guessColor, removeBackgroundLocal, resizeBlob } from '../lib/image'
-import { autoName, recognizeType } from '../lib/recognize'
+import { analyzeGarment, autoName } from '../lib/recognize'
+import { saveEmbedding } from '../intelligence/clip'
 import { enqueuePhotos, nextDraftId } from '../lib/batch'
 import { BlobImg, Chip, ColorDot, Segmented, Toggle, ease, useObjectUrl, useToast } from '../components/ui'
 
@@ -49,6 +50,8 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
   // Riconoscimento del tipo (sul telefono) e i 3 tipi più probabili
   const [recState, setRecState] = useState<'off' | 'working' | 'done'>('off')
   const [suggest, setSuggest] = useState<string[]>([])
+  // Impronta FashionCLIP dell'ultima foto analizzata: si salva nel profilo insieme al capo
+  const embRef = useRef<Float32Array | null>(null)
   const [secondOpen, setSecondOpen] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
 
@@ -89,15 +92,21 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
     runCutout(small)
   }
 
-  /** Riconosce il tipo di capo e precompila la scheda (solo per i capi nuovi) */
+  /** Analizza la foto: impronta sempre (anche cambiando foto), tipo precompilato solo per i capi nuovi */
   async function recognize(src: Blob, color?: string) {
-    if (existing && !existing.draft) return
+    const isNew = !existing || !!existing.draft
+    if (!isNew) {
+      // Capo esistente con foto nuova: aggiorno solo l'impronta, in silenzio
+      analyzeGarment(src).then((r) => (embRef.current = r.embedding)).catch(() => {})
+      return
+    }
     setRecState('working')
     setProgress({ label: 'Riconosco il tipo di capo…', ratio: 1 })
     try {
-      const guesses = await recognizeType(src, (r) =>
+      const { guesses, embedding } = await analyzeGarment(src, (r) =>
         setProgress({ label: 'Scarico il modello dei capi (solo la prima volta)…', ratio: r }),
       )
+      embRef.current = embedding
       const best = guesses[0]
       setSuggest(guesses.map((g) => g.type.id))
       if (best) {
@@ -145,7 +154,7 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
       setUseCut(true)
       const guessed = await guessColor(out)
       if (guessed && !itemId) setDraft((d) => ({ ...d, colorPrimary: guessed }))
-      if (!itemId) await recognize(out, guessed)
+      await recognize(out, guessed)
       if (run !== runRef.current) return
       setPhase('review')
     } catch (e) {
@@ -155,7 +164,7 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
       setUseCut(false)
       const guessed = await guessColor(src)
       if (guessed && !itemId) setDraft((d) => ({ ...d, colorPrimary: guessed }))
-      if (!itemId) await recognize(src, guessed)
+      await recognize(src, guessed)
       setPhase(itemId ? 'form' : 'review')
     }
   }
@@ -192,6 +201,7 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
         draft: false,
       }
       await db.items.put(item)
+      if (embRef.current) await saveEmbedding(item.id, embRef.current)
       if (existing?.draft) {
         // Bozza confermata: passo direttamente alla prossima
         const next = await nextDraftId(existing.id)

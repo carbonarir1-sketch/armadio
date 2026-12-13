@@ -92,18 +92,12 @@ export type BgProgress = (label: string, ratio: number) => void
  * La prima volta scarica il modello (~40 MB), poi resta in cache e funziona offline.
  */
 export async function removeBackgroundLocal(src: Blob, onProgress?: BgProgress): Promise<Blob> {
-  const { removeBackground } = await import('@imgly/background-removal')
+  const { cutoutImage } = await import('../intelligence/cutout')
   // Lavoriamo su un'immagine ridotta: molto più veloce sul telefono
   const input = await resizeBlob(src, 1280, { quality: 0.92 })
-  const result = await removeBackground(input, {
-    model: 'isnet_quint8',
-    output: { format: 'image/png' },
-    progress: (key, current, total) => {
-      if (!onProgress) return
-      const ratio = total ? current / total : 0
-      onProgress(key.startsWith('fetch') ? 'Scarico il modello (solo la prima volta)…' : 'Scontorno il capo…', ratio)
-    },
-  })
+  const result = await cutoutImage(input, ({ phase, ratio }) =>
+    onProgress?.(phase === 'download' ? 'Scarico il modello (solo la prima volta)…' : 'Scontorno il capo…', ratio),
+  )
   return trimTransparent(result)
 }
 

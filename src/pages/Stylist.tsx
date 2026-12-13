@@ -268,15 +268,15 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
             <div className="shimmer h-7 w-16 shrink-0 rounded-lg" />
           )}
           <div className="min-w-0 flex-1 text-[13px] leading-tight text-ink-2">
-            <div className="truncate">
-              {weather ? weatherLabel(weather.code) : wState === 'error' ? 'Meteo non disponibile' : 'Leggo il meteo…'}
-              {weather?.feelMin != null && <span className="text-muted"> · percepiti {weather.feelMin}°–{weather.feelMax}°</span>}
-            </div>
-            {weather && (isRainy(weather) || isWindy(weather) || weather.precipProb >= 20) && (
-              <div className="mt-0.5 flex items-center gap-2.5 text-muted">
-                <span className={`flex items-center gap-1 ${isRainy(weather) ? 'text-accent' : ''}`}>
-                  <CloudRain size={12} strokeWidth={1.5} /> {weather.precipProb}%
-                </span>
+            <div className="truncate">{weather ? weatherLabel(weather.code) : wState === 'error' ? 'Meteo non disponibile' : 'Leggo il meteo…'}</div>
+            {weather && (weather.feelMin != null || isRainy(weather) || isWindy(weather) || weather.precipProb >= 20) && (
+              <div className="mt-0.5 flex items-center gap-2.5 whitespace-nowrap text-muted">
+                {weather.feelMin != null && <span>Percepiti {weather.feelMin}°–{weather.feelMax}°</span>}
+                {(isRainy(weather) || weather.precipProb >= 20) && (
+                  <span className={`flex items-center gap-1 ${isRainy(weather) ? 'text-accent' : ''}`}>
+                    <CloudRain size={12} strokeWidth={1.5} /> {weather.precipProb}%
+                  </span>
+                )}
                 {isWindy(weather) && (
                   <span className="flex items-center gap-1 text-accent">
                     <Wind size={12} strokeWidth={1.5} /> {weather.wind} km/h
