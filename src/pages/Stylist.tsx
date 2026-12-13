@@ -3,10 +3,11 @@ import { ArrowLeft, ArrowRight, Check, CloudRain, Heart, LocateFixed, MapPin, Pl
 import { AnimatePresence, motion, useMotionValue, useTransform } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { db, todayISO, uid, type Item, type OutfitEntry, type WeatherSnapshot } from '../db/db'
-import { CATEGORIES, LOOKS, categoryLabel, colorById, lookById, type Category, type Look } from '../lib/constants'
+import { CATEGORIES, categoryLabel, colorById, type Category } from '../lib/constants'
+import { OCCASIONS, TONES, occasionById, type Tone } from '../engine/context'
 import { MOODS, MOOD_CLASH, SLOT_LABEL, generateRules, slotOf, swapRules, type OutfitResult, type Slot } from '../lib/outfit'
-import { useSetting } from '../lib/settings'
-import { cachedWeather, fetchWeather, getPosition, isRainy, isWindy, searchCity, weatherLabel, type Place } from '../lib/weather'
+import { useSetting, useStored } from '../lib/settings'
+import { WINDOWS, cachedForecast, defaultWindow, fetchForecast, getPosition, isRainy, isWindy, manualSnapshot, searchCity, snapshotFor, weatherLabel, type DayWindow, type Forecast, type Place } from '../lib/weather'
 import { Collage, CollageSkeleton } from '../components/Collage'
 import { BlobImg, Chip, PageHeader, Sheet, ease, spring, useToast } from '../components/ui'
 
@@ -41,15 +42,23 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
   const [prefs] = useSetting('stylePrefs')
   // Storico per i gusti e l'anti-ripetizione
   const history = useLiveQuery(() => db.outfits.orderBy('createdAt').reverse().limit(300).toArray(), [])
-  const [weather, setWeather] = useState<WeatherSnapshot | null>(cachedWeather())
+  // Meteo: previsione oraria (o l'ultima salvata, o inserita a mano) riassunta per la fascia scelta
+  const [forecast, setForecast] = useState<Forecast | null>(() => cachedForecast())
+  const [fresh, setFresh] = useState(false)
   const [wState, setWState] = useState<WState>('idle')
   const [wError, setWError] = useState('')
   const [cityOpen, setCityOpen] = useState(false)
-  const [occasion, setOccasionState] = useState<Look>(() => lookById(localStorage.getItem('atelier.look') ?? 'casual').id)
-  const setOccasion = (l: Look) => {
-    setOccasionState(l)
-    localStorage.setItem('atelier.look', l)
-  }
+  const [win, setWin] = useState<DayWindow>(defaultWindow)
+  const [indoor, setIndoor] = useStored('atelier.indoor', false)
+  const [manual, setManual] = useState<{ temp: number; rain: boolean; wind: boolean } | null>(null)
+  const [manualOpen, setManualOpen] = useState(false)
+  const weather: WeatherSnapshot | null = useMemo(
+    () => (manual ? manualSnapshot(manual.temp, manual.rain, manual.wind) : forecast ? snapshotFor(forecast, win, fresh ? 'live' : 'cache') : null),
+    [manual, forecast, win, fresh],
+  )
+  // Cosa fai oggi + tono (Auto segue l'occasione). Il vecchio "look" diventa il tono.
+  const [occasion, setOccasion] = useStored('atelier.occasion', 'quotidiano')
+  const [tone, setTone] = useStored<Tone>('atelier.tone', (localStorage.getItem('atelier.look') as Tone | null) ?? 'auto')
   const [moods, setMoods] = useState<string[]>([])
   const [result, setResult] = useState<OutfitResult | null>(null)
   const [busy, setBusy] = useState(false)
@@ -70,15 +79,15 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
   const byId = useMemo(() => new Map((items ?? []).map((i) => [i.id, i])), [items])
   const anchor = anchorId ? byId.get(anchorId) : undefined
   const mood = moods.join(' ')
-  const input = { items: clean, weather, occasion, mood, history: history ?? [], prefs, anchor }
+  const input = { items: clean, weather, occasion, tone, indoor, mood, history: history ?? [], prefs, anchor }
 
   async function loadWeather(p?: Place | null) {
     setWState('loading')
     setWError('')
     try {
       const target = p ?? (await getPosition())
-      const w = await fetchWeather(target)
-      setWeather(w)
+      setForecast(await fetchForecast(target))
+      setFresh(true)
       setWState('ok')
     } catch (e) {
       setWState('error')
@@ -109,7 +118,7 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
     }
     if (result && !busy) generate(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [occasion, mood])
+  }, [occasion, tone, mood, win, indoor, manual])
 
   function newOutfit(r: OutfitResult) {
     setResult(r)
@@ -173,6 +182,7 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
       createdAt: prev?.createdAt ?? Date.now(),
       itemIds: result.picks.map((p) => p.itemId),
       occasion,
+      tone,
       mood,
       weather: weather ?? undefined,
       engine: result.engine,
@@ -219,7 +229,12 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
 
   const learned = (history ?? []).filter((h) => h.rating !== 0).length
   const dateLabel = cap(new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' }))
-  const lookLabel = LOOKS.find((l) => l.id === occasion)?.label
+  const occ = occasionById(occasion) ?? OCCASIONS[0]
+  const toneLabel = tone !== 'auto' ? TONES.find((t) => t.id === tone)?.label : null
+  const lookLabel = toneLabel ? `${occ.label} · ${toneLabel}` : occ.label
+  const fetchedLabel = weather?.fetchedAt
+    ? new Date(weather.fetchedAt).toLocaleString('it-IT', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+    : ''
 
   return (
     <div style={{ paddingBottom: 'calc(var(--nav-space) + 96px)' }}>
@@ -241,7 +256,7 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
         }
       />
 
-      {/* Meteo in una riga */}
+      {/* Meteo: fascia oraria, al chiuso/all'aperto, previsione salvata o manuale */}
       <section className="panel mx-4 mt-4 px-4 py-3">
         <div className="flex items-center gap-3">
           {weather ? (
@@ -253,7 +268,10 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
             <div className="shimmer h-7 w-16 shrink-0 rounded-lg" />
           )}
           <div className="min-w-0 flex-1 text-[13px] leading-tight text-ink-2">
-            <div className="truncate">{weather ? weatherLabel(weather.code) : wState === 'error' ? 'Meteo non disponibile' : 'Leggo il meteo…'}</div>
+            <div className="truncate">
+              {weather ? weatherLabel(weather.code) : wState === 'error' ? 'Meteo non disponibile' : 'Leggo il meteo…'}
+              {weather?.feelMin != null && <span className="text-muted"> · percepiti {weather.feelMin}°–{weather.feelMax}°</span>}
+            </div>
             {weather && (isRainy(weather) || isWindy(weather) || weather.precipProb >= 20) && (
               <div className="mt-0.5 flex items-center gap-2.5 text-muted">
                 <span className={`flex items-center gap-1 ${isRainy(weather) ? 'text-accent' : ''}`}>
@@ -272,7 +290,39 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
             <span className="max-w-[100px] truncate">{place?.name ?? weather?.place ?? (wState === 'error' ? 'Scegli città' : 'Qui')}</span>
           </button>
         </div>
+        {/* Quando sarò fuori, e dove */}
+        <div className="no-scrollbar -mx-1 mt-3 flex gap-1.5 overflow-x-auto px-1">
+          {WINDOWS.map((w) => (
+            <Chip key={w.id} on={!manual && win === w.id} onClick={() => (setManual(null), setWin(w.id))} className="!h-8 !bg-paper !px-3 !text-[12.5px] data-[on=true]:!bg-ink">
+              {w.label}
+            </Chip>
+          ))}
+          <Chip on={indoor} onClick={() => setIndoor(!indoor)} className="!h-8 !bg-paper !px-3 !text-[12.5px] data-[on=true]:!bg-ink">
+            Più al chiuso
+          </Chip>
+        </div>
+        {weather?.source === 'cache' && !manual && (
+          <p className="mt-2 text-[12px] text-muted">Senza rete: uso la previsione del {fetchedLabel}.</p>
+        )}
         {!weather && wState === 'error' && <p className="mt-1.5 text-[12px] text-muted">{wError}</p>}
+        <div className="mt-2 flex gap-4 text-[12.5px]">
+          <button onClick={() => setManualOpen((v) => !v)} className="text-ink-2 underline underline-offset-4">
+            {manual ? 'Meteo inserito a mano' : 'Inserisci il meteo a mano'}
+          </button>
+          {manual && (
+            <button onClick={() => (setManual(null), setManualOpen(false))} className="text-muted underline underline-offset-4">
+              Torna alle previsioni
+            </button>
+          )}
+        </div>
+        <AnimatePresence initial={false}>
+          {manualOpen && (
+            <ManualWeather
+              value={manual ?? { temp: weather ? Math.round((weather.tMin + weather.tMax) / 2) : 15, rain: false, wind: false }}
+              onChange={setManual}
+            />
+          )}
+        </AnimatePresence>
         <AnimatePresence initial={false}>
           {cityOpen && (
             <CityPicker
@@ -291,12 +341,18 @@ export function Stylist({ anchorId, onAnchor }: { anchorId: string | null; onAnc
         </AnimatePresence>
       </section>
 
-      {/* Look, mood e capo di partenza */}
+      {/* Occasione, tono, mood e capo di partenza */}
       <section className="mt-5">
-        <div className="eyebrow px-5">Che look?</div>
+        <div className="eyebrow px-5">Cosa fai?</div>
         <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto px-4">
-          {LOOKS.map((o) => (
+          {OCCASIONS.map((o) => (
             <Chip key={o.id} on={occasion === o.id} onClick={() => setOccasion(o.id)}>{o.label}</Chip>
+          ))}
+        </div>
+        <div className="eyebrow mt-4 px-5">Tono</div>
+        <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto px-4">
+          {TONES.map((t) => (
+            <Chip key={t.id} on={tone === t.id} onClick={() => setTone(t.id)} className="!h-8 !px-3.5 !text-[13px]">{t.label}</Chip>
           ))}
         </div>
         <div className="eyebrow mt-4 px-5">Mood <span className="font-normal">· facoltativo</span></div>
@@ -624,6 +680,22 @@ function IconBtn({ on, onClick, label, children }: { on: boolean; onClick: () =>
     >
       {children}
     </motion.button>
+  )
+}
+
+/** Meteo a mano: temperatura, pioggia, vento */
+function ManualWeather({ value, onChange }: { value: { temp: number; rain: boolean; wind: boolean }; onChange: (v: { temp: number; rain: boolean; wind: boolean }) => void }) {
+  const set = (patch: Partial<typeof value>) => onChange({ ...value, ...patch })
+  return (
+    <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.3, ease }} className="overflow-hidden">
+      <div className="flex items-center gap-2 pt-3">
+        <button onClick={() => set({ temp: value.temp - 1 })} className="flex h-9 w-9 items-center justify-center rounded-full bg-paper text-[18px]" aria-label="Meno caldo">−</button>
+        <span className="w-12 text-center text-[17px] font-semibold">{value.temp}°</span>
+        <button onClick={() => set({ temp: value.temp + 1 })} className="flex h-9 w-9 items-center justify-center rounded-full bg-paper text-[18px]" aria-label="Più caldo">+</button>
+        <Chip on={value.rain} onClick={() => set({ rain: !value.rain })} className="!h-8 !bg-paper !px-3 !text-[12.5px] data-[on=true]:!bg-ink">Pioggia</Chip>
+        <Chip on={value.wind} onClick={() => set({ wind: !value.wind })} className="!h-8 !bg-paper !px-3 !text-[12.5px] data-[on=true]:!bg-ink">Vento</Chip>
+      </div>
+    </motion.div>
   )
 }
 

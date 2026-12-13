@@ -1,8 +1,10 @@
 import type { Item, OutfitEntry, WeatherSnapshot } from '../db/db'
-import { categoryLabel, colorById, lookById, type Category, type Look, type Season } from './constants'
+import { categoryLabel, colorById, type Category, type Season } from './constants'
 import { hasTag, resolveType } from './garments'
 import type { StylePrefs } from './settings'
-import { isRainy, isWindy } from './weather'
+import { feelOf, isRainy, isWindy } from './weather'
+import { resolveContext, type LookKind, type Occasion, type Tone } from '../engine/context'
+import { itemAllowed, pairAllowed, violations, type HardContext } from '../engine/constraints'
 
 // ————— Slot di un outfit —————
 export type Slot = 'capospalla' | 'maglia' | 'top' | 'sotto' | 'scarpe' | 'accessorio'
@@ -39,8 +41,12 @@ export interface OutfitResult {
 export interface StylistInput {
   items: Item[] // solo capi puliti
   weather: WeatherSnapshot | null
-  /** Tipo di look: casual, smart, elegante, sportivo */
-  occasion: Look
+  /** Cosa fai oggi (id di OCCASIONS). Accetta ancora i vecchi look: casual, smart, elegante, sportivo */
+  occasion: string
+  /** Tono: "auto" segue l'occasione, oppure forza casual/smart/elegante/sportivo */
+  tone?: Tone
+  /** Starò soprattutto al chiuso */
+  indoor?: boolean
   mood: string
   /** Outfit passati: valutati (like/dislike) e indossati */
   history?: OutfitEntry[]
@@ -113,7 +119,10 @@ interface Ctx {
   level: number
   /** Formalità minima e massima disponibili per ogni slot */
   range: Map<Slot, [number, number]>
-  look: Look
+  look: LookKind
+  occasion: Occasion
+  /** Vincoli obbligatori di oggi */
+  hc: HardContext
   moodColor: number // >0 vuole colore, <0 vuole sobrietà
   moodComfort: boolean
   moodDressy: boolean
@@ -146,11 +155,12 @@ const STYLE_EFFECT: Record<string, { form: number; color: number }> = {
   audace: { form: 0, color: 1 },
 }
 
-function buildCtx({ weather, occasion, mood, history, prefs, items }: StylistInput, today: string): Ctx {
+function buildCtx({ weather, occasion, tone, indoor = false, mood, history, prefs, items }: StylistInput, today: string): Ctx {
   const w = weather ?? { tMin: 14, tMax: 20, precipProb: 0, precipSum: 0, wind: 0, code: 0 }
   const rain = isRainy(w)
   const wind = isWindy(w)
-  const feel = (w.tMin + w.tMax) / 2 - (wind ? 2 : 0)
+  const feel = feelOf(w)
+  const rc = resolveContext(occasion, tone)
   const m = mood.toLowerCase()
   const has = (...k: string[]) => k.some((x) => m.includes(x))
   const p = prefs ?? { style: null, favColors: [], avoidColors: [] }
@@ -158,15 +168,15 @@ function buildCtx({ weather, occasion, mood, history, prefs, items }: StylistInp
   // Il mood del giorno vince sullo stile di base
   const moodColor = has('color', 'allegr', 'vivac', 'osare', 'audac', 'estiv', 'pop') ? 1 : has('minimal', 'sobri', 'scur', 'total black', 'nero', 'neutr', 'discret', 'pulit') ? -1 : eff.color
   const needs = new Set<Slot>(['top', 'sotto', 'scarpe'])
-  const look = lookById(occasion).id
-  // Strati in base al clima: col mite basta uno strato, col freddo due
-  if (feel < 16 || w.tMin < 9) needs.add('maglia')
+  const look = rc.look
+  // Strati in base al clima: col mite basta uno strato, col freddo due (al chiuso serve meno)
+  if (indoor ? feel < 10 : feel < 16 || (w.feelMin ?? w.tMin) < 9) needs.add('maglia')
   if (rain || (wind && w.tMax < 20) || feel < 13 || w.tMin < 6 || (look === 'elegante' && w.tMin < 12)) needs.add('capospalla')
   needs.add('accessorio') // facoltativo: viene aggiunto solo se c'è qualcosa di adatto
   const moodComfort = has('comod', 'comfy', 'rilass', 'pigr', 'morbid')
   const moodDressy = has('elegan', 'chic', 'raffinat', 'importante', 'colpo')
   // Livello di eleganza relativo al TUO armadio: look + stile personale + mood
-  const level = clamp(lookById(look).level + eff.form * 0.15 + (moodComfort ? -0.35 : 0) + (moodDressy ? 0.35 : 0), 0, 1)
+  const level = clamp(rc.level + eff.form * 0.15 + (moodComfort ? -0.35 : 0) + (moodDressy ? 0.35 : 0), 0, 1)
   const range = new Map<Slot, [number, number]>()
   for (const it of items) {
     const sl = slotOf(it.category)
@@ -175,6 +185,8 @@ function buildCtx({ weather, occasion, mood, history, prefs, items }: StylistInp
   }
   return {
     feel, rain, wind, seasons: seasonsFor(feel), level, range, look,
+    occasion: rc.occasion,
+    hc: { feel, rain, shortsOk: rc.shortsOk, indoor },
     moodColor, moodComfort, moodDressy,
     moodTonal: has('tono su tono', 'monocrom', 'total'),
     moodBlack: has('total black', 'tutto nero'),
@@ -237,8 +249,6 @@ function colorScore(cand: Item, chosen: Item[], ctx: Ctx): number {
 
 // ————— Abbinamento tra capi: il "buon senso" dello stylist —————
 const BROWN = ['marrone', 'cammello', 'beige']
-const isTurtleneck = (it: Item) => hasTag(it, 'collo-alto')
-const isCollared = (it: Item) => hasTag(it, 'colletto')
 const isSport = (it: Item) => hasTag(it, 'sport') || (it.material.toLowerCase().includes('tecnico') && it.formality <= 1)
 const core = (list: Item[]) => list.filter((i) => i.category !== 'accessori')
 
@@ -254,11 +264,8 @@ function pairScore(it: Item, slot: Slot, chosen: Item[], ctx: Ctx): number {
   }
   const bottom = chosen.find((c) => c.category === 'pantaloni' || c.category === 'shorts')
   const knit = chosen.find((c) => c.category === 'maglia')
-  const top = chosen.find((c) => c.category === 'top')
   const shoes = chosen.find((c) => c.category === 'scarpe')
   // Sovrapposizioni: il dolcevita non va sopra camicie o polo (sotto va una t-shirt)
-  if (slot === 'top' && knit && isTurtleneck(knit) && isCollared(it)) s -= 15
-  if (slot === 'maglia' && isTurtleneck(it) && top && isCollared(top)) s -= 8
   // Denim su denim
   if (it.colorPrimary === 'denim' && chosen.some((c) => c.colorPrimary === 'denim')) s -= 4
   // Contrasto tra parte alta (visibile) e pantaloni
@@ -278,8 +285,8 @@ function pairScore(it: Item, slot: Slot, chosen: Item[], ctx: Ctx): number {
   if (slot === 'accessorio' && hasTag(it, 'cintura') && shoes && !isSport(shoes)) {
     s += BROWN.includes(it.colorPrimary) === BROWN.includes(shoes.colorPrimary) ? 1.5 : -5
   }
-  // Capi leggeri (canotte, sandali) solo quando fa caldo
-  if (hasTag(it, 'leggero') && ctx.feel < 19) s -= 6
+  // Capi leggeri (canotte, sandali): sotto i 16° sono esclusi dai vincoli; tra 16° e 19° meglio di no
+  if (hasTag(it, 'leggero') && ctx.feel < 19) s -= 3
   // Capi tecnici da sport: benvenuti nel look sportivo, stonano in quelli curati
   if (slot !== 'accessorio' && slot !== 'capospalla' && isSport(it)) {
     if (ctx.look === 'sportivo') s += 2
@@ -315,10 +322,13 @@ function itemScore(it: Item, slot: Slot, chosen: Item[], ctx: Ctx, today: string
   if (ctx.rain && slot === 'capospalla' && (mat.includes('tecnico') || mat.includes('piumino') || hasTag(it, 'pioggia'))) s += 2
   if (slot === 'capospalla' && ctx.feel < 6 && mat.includes('piumino')) s += 2
   // Shorts solo se fa caldo e il contesto lo permette
+  // (sotto i 19° o se l'occasione non li ammette sono esclusi dai vincoli obbligatori)
   if (it.category === 'shorts') {
-    if (ctx.feel < 21) s -= 12
-    else s += { casual: 1.5, sportivo: 2, smart: -3, elegante: -8 }[ctx.look]
+    if (ctx.feel < 21) s -= 3
+    s += { casual: 1.5, sportivo: 2, smart: -3, elegante: -8 }[ctx.look]
   }
+  // Occasioni in cui conta stare comodi (viaggio, relax, sport): premia i capi morbidi
+  if (slot !== 'accessorio' && ctx.occasion.comfort >= 0.7) s += (ctx.occasion.comfort - 0.6) * (it.formality <= 2 ? 2 : it.formality >= 4 ? -2 : 0)
   // Colori e abbinamento con gli altri capi
   s += colorScore(it, chosen, ctx)
   s += pairScore(it, slot, chosen, ctx)
@@ -392,7 +402,8 @@ function buildOne(input: StylistInput, ctx: Ctx, today: string, temperature: num
   }
   for (const slot of PICK_ORDER) {
     if (!ctx.needs.has(slot) || slot === anchorSlot) continue
-    const cands = input.items.filter((it) => SLOT_CATS[slot].includes(it.category))
+    // Vincoli obbligatori prima di tutto: i capi esclusi non entrano neanche in gara
+    const cands = input.items.filter((it) => SLOT_CATS[slot].includes(it.category) && itemAllowed(it, ctx.hc) && chosen.every((c) => pairAllowed(c, it)))
     if (!cands.length) {
       if (slot !== 'accessorio') missing.push(slot)
       continue
@@ -436,7 +447,10 @@ export function generateRules(input: StylistInput, today: string): OutfitResult 
     if (!seen.has(key)) seen.set(key, c)
   }
   const recent = input.recent ?? []
-  const ranked = [...seen.values()].map((c) => ({ c, score: c.quality - repetition(c, recent) })).sort((a, b) => b.score - a.score)
+  // Ultimo controllo dei vincoli sull'outfit intero (se nessuno li rispetta, tengo comunque il migliore)
+  const all = [...seen.values()]
+  const valid = all.filter((c) => violations(c.chosen, ctx.hc, { wardrobe: input.items }).length === 0)
+  const ranked = (valid.length ? valid : all).map((c) => ({ c, score: c.quality - repetition(c, recent) })).sort((a, b) => b.score - a.score)
   // Tra quelli praticamente alla pari (scarto < 0.6) scelgo a caso: un filo di sorpresa, mai a scapito della qualità
   const best = ranked[0].score
   const top = ranked.filter((x) => best - x.score < 0.6)
@@ -450,9 +464,10 @@ export function swapRules(input: StylistInput, current: Pick[], slot: Slot, excl
   const byId = new Map(input.items.map((i) => [i.id, i]))
   const others = current.filter((p) => p.slot !== slot).map((p) => byId.get(p.itemId)).filter((x): x is Item => !!x)
   const cur = current.find((p) => p.slot === slot)?.itemId
-  let cands = input.items.filter((it) => SLOT_CATS[slot].includes(it.category) && it.id !== cur && !exclude.has(it.id))
+  const ok = (it: Item) => SLOT_CATS[slot].includes(it.category) && it.id !== cur && itemAllowed(it, ctx.hc) && others.every((o) => pairAllowed(o, it))
+  let cands = input.items.filter((it) => ok(it) && !exclude.has(it.id))
   // Finiti i nuovi candidati si ricomincia il giro
-  if (!cands.length) cands = input.items.filter((it) => SLOT_CATS[slot].includes(it.category) && it.id !== cur)
+  if (!cands.length) cands = input.items.filter(ok)
   const it = weightedPick(cands.map((v) => ({ v, score: itemScore(v, slot, others, ctx, today) })), 0.8)
   if (!it) return current
   return sortPicks([...current.filter((p) => p.slot !== slot), { slot, itemId: it.id }])

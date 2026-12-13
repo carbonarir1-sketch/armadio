@@ -5,13 +5,14 @@ import { useMemo, useState } from 'react'
 import { db, todayISO, uid, type Item, type OutfitEntry } from '../db/db'
 import { LOOKS, categoryLabel, colorById } from '../lib/constants'
 import { slotOf, sortPicks, type Pick } from '../lib/outfit'
+import { occasionById } from '../engine/context'
 import { weatherLabel } from '../lib/weather'
 import { Collage } from '../components/Collage'
 import { BlobImg, PageHeader, Sheet, ease, useToast } from '../components/ui'
 
 // ————— Il diario: tutti i look che hai davvero indossato —————
 
-const lookLabel = (id: string) => LOOKS.find((l) => l.id === id)?.label ?? id.charAt(0).toUpperCase() + id.slice(1)
+const lookLabel = (id: string) => occasionById(id)?.label ?? LOOKS.find((l) => l.id === id)?.label ?? id.charAt(0).toUpperCase() + id.slice(1)
 const picksOf = (e: OutfitEntry, items: Map<string, Item>): Pick[] =>
   sortPicks(e.itemIds.map((id) => items.get(id)).filter((x): x is Item => !!x).map((it) => ({ slot: slotOf(it.category), itemId: it.id })))
 const dayLabel = (d: string) => new Date(d + 'T12:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' })

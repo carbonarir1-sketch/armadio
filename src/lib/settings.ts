@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from 'react'
+import { useCallback, useState, useSyncExternalStore } from 'react'
 
 // Impostazioni salvate solo sul dispositivo (localStorage).
 
@@ -58,4 +58,24 @@ export function useSetting<K extends keyof Settings>(k: K): [Settings[K], (v: Se
 /** Pulizia delle vecchie impostazioni della modalità AI (chiave API ecc.) */
 export function cleanupLegacySettings() {
   ;['atelier.apiKey', 'atelier.aiEnabled', 'atelier.aiThumbs', 'atelier.preferences', 'atelier.theme'].forEach((k) => localStorage.removeItem(k))
+}
+
+/** Piccolo valore ricordato sul telefono (localStorage), per scelte dell'interfaccia */
+export function useStored<T>(key: string, initial: T): [T, (v: T) => void] {
+  const [v, setV] = useState<T>(() => {
+    try {
+      const raw = localStorage.getItem(key)
+      return raw != null ? (JSON.parse(raw) as T) : initial
+    } catch {
+      return initial
+    }
+  })
+  const set = useCallback(
+    (nv: T) => {
+      setV(nv)
+      localStorage.setItem(key, JSON.stringify(nv))
+    },
+    [key],
+  )
+  return [v, set]
 }

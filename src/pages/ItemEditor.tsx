@@ -1,7 +1,7 @@
 import { Camera, ImageIcon, RefreshCw, Sparkles, Trash2, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { db, uid, type Item } from '../db/db'
+import { db, deleteItem, uid, type Item } from '../db/db'
 import {
   CATEGORIES, COLORS, MATERIALS, SEASONS, STATUSES,
   type Category, type Season, type Status,
@@ -208,7 +208,7 @@ export function ItemEditor({ itemId, onClose, onNext, onStyle }: { itemId?: stri
 
   async function remove() {
     if (!existing || !confirm('Togliere questo capo dall’armadio? L’operazione non si può annullare.')) return
-    await db.items.delete(existing.id)
+    await deleteItem(existing.id)
     toast('Capo eliminato')
     const next = existing.draft ? await nextDraftId(existing.id) : undefined
     if (next && onNext) return onNext(next)

@@ -107,14 +107,14 @@ export function Settings() {
         ) : null}
       </Section>
 
-      <Section title="Backup" note="Un unico file con tutti i capi, le foto e il diario. Fallo ogni tanto e prima di cambiare telefono.">
+      <Section title="Backup" note="Un unico file .zip con capi, foto, diario e ciò che lo stylist ha imparato. Fallo ogni tanto e prima di cambiare telefono.">
         <div className="grid gap-3">
           <button className="btn-ink" onClick={doExport} disabled={!!backupBusy}>
             <Download size={16} strokeWidth={1.5} /> Esporta armadio
           </button>
           <label className={`btn bg-paper text-ink ${backupBusy ? 'pointer-events-none opacity-40' : ''}`}>
             <Upload size={16} strokeWidth={1.5} /> Importa backup
-            <input type="file" accept="application/json,.json" className="hidden" onChange={(e) => doImport(e.target.files?.[0])} />
+            <input type="file" accept="application/zip,.zip,application/json,.json" className="hidden" onChange={(e) => doImport(e.target.files?.[0])} />
           </label>
         </div>
         {backupBusy && <p className="mt-3 text-[13px] text-ink-2">{backupBusy}</p>}

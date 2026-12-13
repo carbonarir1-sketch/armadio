@@ -44,6 +44,17 @@ export interface WeatherSnapshot {
   wind: number
   code: number
   place?: string
+  /** Temperatura percepita (Open-Meteo apparent_temperature) nella fascia oraria scelta */
+  feelMin?: number
+  feelMax?: number
+  /** Umidità media % */
+  humidity?: number
+  /** Fascia oraria a cui si riferiscono i valori */
+  window?: string
+  /** live = appena scaricato, cache = ultima previsione salvata, manuale = inserito da te */
+  source?: 'live' | 'cache' | 'manuale'
+  /** Quando è stata scaricata la previsione (ms) */
+  fetchedAt?: number
 }
 
 export interface OutfitEntry {
@@ -53,6 +64,8 @@ export interface OutfitEntry {
   itemIds: string[]
   /** Tipo di look (casual, smart, elegante, sportivo); i vecchi outfit hanno l'occasione */
   occasion: string
+  /** Tono scelto (auto, casual, smart, elegante, sportivo) */
+  tone?: string
   mood: string
   weather?: WeatherSnapshot
   engine: 'regole' | 'ai' // 'ai' solo nei vecchi outfit
@@ -63,15 +76,78 @@ export interface OutfitEntry {
   worn: boolean
 }
 
+// ————— Atelier 2.0 —————
+
+/** Grado di sicurezza di un attributo riconosciuto: mai trattato come certezza */
+export type Confidence = 'alta' | 'media' | 'bassa'
+export interface AttributeValue {
+  value: string | number
+  confidence: Confidence
+  /** "modello" = stima automatica; "manuale" = corretto da te (mai sovrascritto) */
+  source: 'modello' | 'manuale'
+}
+
+/** Tutto ciò che l'app "capisce" di un capo. Si ricalcola quando cambia analysisVersion. */
+export interface GarmentProfile {
+  itemId: string
+  /** Impronta FashionCLIP normalizzata (512 numeri) */
+  embedding?: Float32Array
+  /** Modello che ha prodotto l'impronta, es. "Marqo/marqo-fashionCLIP@q8" */
+  model?: string
+  /** Versione dell'analisi (vedi ANALYSIS_VERSION in src/intelligence) */
+  analysisVersion: number
+  updatedAt: number
+  /** Attributi stimati (fase 2) */
+  attributes?: Record<string, AttributeValue>
+}
+
+/** Ogni interazione utile per imparare i gusti (fase 4). Gli eventi permettono di ricostruire il profilo. */
+export interface FeedbackEvent {
+  id: string
+  at: number
+  kind: 'like' | 'dislike' | 'worn' | 'saved' | 'skipped' | 'swapped' | 'compare' | 'thermal'
+  itemIds?: string[]
+  itemId?: string
+  value?: number
+  reason?: string
+  context?: Record<string, unknown>
+}
+
+/** Piccolo archivio chiave → valore (versioni, stato dei modelli di apprendimento…) */
+export interface MetaEntry {
+  key: string
+  value: unknown
+}
+
 export const db = new Dexie('atelier') as Dexie & {
   items: EntityTable<Item, 'id'>
   outfits: EntityTable<OutfitEntry, 'id'>
+  profiles: EntityTable<GarmentProfile, 'itemId'>
+  feedback: EntityTable<FeedbackEvent, 'id'>
+  meta: EntityTable<MetaEntry, 'key'>
 }
 
 db.version(1).stores({
   items: 'id, category, status, colorPrimary, createdAt',
   outfits: 'id, date, createdAt, worn, rating',
 })
+// v2 (Atelier 2.0): solo aggiunte, nessun dato esistente viene modificato.
+// Tolto l'indice "worn" (IndexedDB non indicizza i booleani: era inutile).
+db.version(2).stores({
+  items: 'id, category, status, colorPrimary, createdAt',
+  outfits: 'id, date, createdAt, rating',
+  profiles: 'itemId, analysisVersion',
+  feedback: 'id, at, kind',
+  meta: 'key',
+})
+
+/** Elimina un capo e tutto ciò che l'app sapeva di lui */
+export async function deleteItem(id: string) {
+  await db.transaction('rw', db.items, db.profiles, async () => {
+    await db.items.delete(id)
+    await db.profiles.delete(id)
+  })
+}
 
 export const uid = () =>
   (crypto.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36)).replace(/-/g, '').slice(0, 12)
